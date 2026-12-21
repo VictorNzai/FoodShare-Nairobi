@@ -12,6 +12,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The repo root has its own lockfile (Neon config); this app lives in web/
+  turbopack: { root: __dirname },
   serverExternalPackages: ["pg"],
   experimental: {
     // Verification uploads: two documents of up to 5 MB each
@@ -29,7 +31,6 @@ const nextConfig: NextConfig = {
       ["/ForgotPassword.html", "/forgot-password"],
       ["/reset-password.html", "/reset-password"],
       ["/verify-email.html", "/donor/account"],
-      ["/design-system.html", "/design-system"],
       ["/Food%20Donor%20Pages/FoodDonor.html", "/donor"],
       ["/Food%20Donor%20Pages/Donations.html", "/donor/donations"],
       ["/Food%20Donor%20Pages/BrowseCharities.html", "/donor/charities"],
