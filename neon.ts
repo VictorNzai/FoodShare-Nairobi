@@ -3,6 +3,10 @@ import { defineConfig } from "@neon/config/v1";
 export default defineConfig({
   // Declare your Neon services here
   auth: false,
+  // Charity verification documents (ID, certificate). Private: served only via short-lived signed URLs to admins.
+  buckets: {
+    "verification-docs": {},
+  },
   // Next.js reads env from web/, the root copy is for scripts run from the root
   envFiles: [".env.local", "web/.env.local"],
   // Branch policy: per-branch tuning

@@ -1,0 +1,5 @@
+/* Point the design system's font stacks at the self-hosted fonts from next/font */
+:root {
+  --display: var(--font-archivo), var(--font-inter), sans-serif;
+  --body: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}

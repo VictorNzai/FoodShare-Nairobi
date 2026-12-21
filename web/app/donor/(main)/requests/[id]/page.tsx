@@ -1,0 +1,57 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { needById } from "@/db/queries/needs";
+import { StatusBadge } from "@/components/ui/status";
+import { formatQuantity } from "@/lib/format";
+import { requireRole } from "@/lib/session";
+import { formatDay, todayNairobi } from "@/lib/time";
+import { PledgeButton } from "./pledge-button";
+
+export const metadata: Metadata = { title: "Charity Request Details" };
+
+export default async function RequestDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireRole("donor");
+  const id = Number((await params).id);
+  const need = Number.isInteger(id) && id > 0 ? await needById(id) : null;
+  if (!need) notFound();
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Request Details</h1>
+          <p className="page-lede">
+            <Link className="link" href="/donor/requests">
+              &larr; Back to Requests
+            </Link>
+          </p>
+        </div>
+      </div>
+      <div className="panel card card--stack narrow">
+        <p className="muted">
+          {need.orgName} · {formatDay(need.createdAt)}
+        </p>
+        <h2 className="profile-name">
+          {need.foodItem} {need.urgent ? <StatusBadge status="Urgent" /> : null}
+        </h2>
+        <p>
+          Quantity: <strong>{formatQuantity(need.quantity, need.unit)}</strong>
+        </p>
+        <p>
+          Pickup Location: <strong>{need.pickupLocation}</strong>
+        </p>
+        {need.notes ? <p>Notes: {need.notes}</p> : null}
+        <div className="card-foot" style={{ justifyContent: "flex-start" }}>
+          {need.status === "Pending" ? (
+            <PledgeButton needId={need.id} today={todayNairobi()} />
+          ) : (
+            <p className="muted">
+              <StatusBadge status={need.status} /> A donor has already pledged to fulfil this request.
+            </p>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

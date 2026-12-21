@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { pool } from "@/lib/db";
+import { pool } from "@/db";
 
 // Round trip that proves read, write and transactions without touching the schema:
 // everything happens in a temp table inside a transaction that is rolled back.
