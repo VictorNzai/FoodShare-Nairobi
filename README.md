@@ -18,7 +18,8 @@ npm run dev            # http://localhost:3000
 
 Other commands: `npm run typecheck`, `npm test`, `npm run build`,
 `npm run create-admin -- "Full Name" email@example.org`, and
-`node scripts/smoke.mjs <password> <access key>` against a running build.
+`node scripts/smoke.mjs <password> <access key>` against a running build
+(it changes data: `npm run db:seed -- --reset` on the dev branch first).
 
 Email needs `EMAIL_USER` and `EMAIL_PASSWORD` (a Gmail app password); without
 them emails are printed to the console in development. Production also needs
