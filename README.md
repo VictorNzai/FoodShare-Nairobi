@@ -5,7 +5,7 @@ FoodShare-Nairobi links food donors with verified charitable organisations.
 ## The new app (`web/`)
 
 A Next.js and TypeScript rewrite on Neon Postgres replaces `backend/` and
-`frontend/`. See `MIGRATION_PLAN.md` for what changed and what is left.
+`frontend/`. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how it is built and `MIGRATION_PLAN.md` for what is left.
 
 ```bash
 cd web
