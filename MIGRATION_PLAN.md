@@ -1,6 +1,7 @@
 # FoodShare: migration plan to Next.js and TypeScript
 
-Written 4 October 2026. Companion to `CODE_REVIEW.md`, which lists the problems
+Written 4 October 2026. Updated 21 December 2026: database moved from MySQL
+to Neon Postgres, hosting and uploads decided. Companion to `CODE_REVIEW.md`, which lists the problems
 this migration is meant to close.
 
 ## 1. Summary
@@ -25,17 +26,19 @@ this migration is meant to close.
 | Backend | Express, 73 routes, 35 of them inside one 894-line file | Server code inside the Next app, grouped by area |
 | Language | JavaScript, no type checking | TypeScript in strict mode |
 | Login | A record in the browser's local storage | A signed session cookie, checked on the server |
-| Database | MySQL, queries written by hand, schema not in the repo | Same MySQL database, schema and migrations in the repo (Drizzle) |
+| Database | MySQL, queries written by hand, schema not in the repo | Neon (serverless Postgres), schema and migrations in the repo (Drizzle) |
 | Input checks | Scattered or missing | One Zod schema per form |
 | Uploads | Public folder on the server disk, committed to git | Private storage, opened only through signed links |
 | Email | nodemailer with one shared layout | Unchanged |
-| Hosting | Netlify (pages) and Render (API) | One deployment |
+| Hosting | Netlify (pages) and Render (API) | One deployment on Vercel |
 | Tests | One test file | Unit tests for logic, browser tests for the main flows |
 
 ### Stack
 
 - Next.js (App Router), TypeScript, React.
-- Drizzle ORM with the existing MySQL database.
+- Neon Postgres, reached through `@neondatabase/serverless` (HTTP driver,
+  pooled), with Drizzle ORM. One Neon branch per pull request for previews.
+- Private file storage on Vercel Blob for verification documents.
 - Auth.js with email and password. The role (donor, charity, admin) is stored
   in the session.
 - Zod for validation.
@@ -161,7 +164,12 @@ no credentials.
 - Load the three stylesheets and the two fonts.
 - Build the shared components: app shell, table, dialog, toast, badge, form
   fields, pagination.
-- Generate the Drizzle schema from the live database and commit it with a
+- Write the Drizzle schema for Postgres from the live MySQL database (map
+  `AUTO_INCREMENT` to identity columns, `TINYINT(1)` to boolean, `DATETIME`
+  to `timestamptz`, enums to `pgEnum`).
+- Copy the data into Neon once with `pgloader`, check row counts per table,
+  and re-run the copy just before the switch-over in phase 8.
+- Commit the schema with a
   first migration.
 - Move the design system page across, including the components it does not
   document yet.
@@ -228,16 +236,17 @@ and a browser test proves it.
 |---|---|---|
 | The live database differs from what the code assumes | Phase 1 takes longer | Generate the schema from the database first, before any page work |
 | The database could not be reached from the development machine | Local work is blocked | Confirm access, or work against a local copy |
-| Serverless hosting opens many database connections | Errors under load | Use a small connection pool, or run the app as one long-lived service |
+| Serverless hosting opens many database connections | Errors under load | Neon's HTTP driver and pooled connection string; no long-lived pool needed |
+| MySQL-only SQL in today's routes (`insertId`, `IFNULL`, `DATE_FORMAT`, `ON DUPLICATE KEY`, about 18 places) | Queries fail on Postgres | All queries are rewritten in Drizzle anyway; report totals get unit tests |
+| Data copy from MySQL to Neon drops or changes rows | Missing or wrong data | Compare row counts and spot-check totals before switching; keep MySQL read-only for a week after |
 | History rewrite in phase 0 | Old clones break | Announce it and re-clone |
 | Everyone is signed out at the switch | A one-time login | Expected; say so on the login page |
 | Behaviour drifts during the rewrite | Bugs that did not exist before | Port page by page and compare against the current site |
 
 ## 7. Decisions still needed
 
-1. **Hosting.** Vercel is the natural fit for Next.js. If the database does not
-   accept connections from it, run the app as a single service on Render.
-2. **Where uploads are stored.** Any private object storage works; the choice
+1. **Hosting.** Decided: Vercel, with Neon in the same region.
+2. **Where uploads are stored.** Decided: Vercel Blob, private. The choice
    follows the hosting decision.
 3. **The product name.** The site says "FoodShare Kenya", the emails and
    repository say "FoodShare Nairobi". Pick one before the pages are rebuilt.
@@ -246,5 +255,4 @@ and a browser test proves it.
 
 - New features or changes to the design.
 - Merging the three user tables into one.
-- Changing database, or moving away from MySQL.
 - A mobile app or a public API.
