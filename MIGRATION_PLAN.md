@@ -8,8 +8,9 @@ this migration is meant to close.
 ## 0. Status (21 December 2026)
 
 Built in `web/` and pushed to `main`; `npm run build` passes, 13 unit tests
-pass and `scripts/smoke.mjs` runs 41 end-to-end checks across all three roles
-against the Neon `dev` branch, all passing.
+pass and `scripts/smoke.mjs` runs 54 end-to-end checks across all three roles
+against the Neon `dev` branch (seeded with `--bulk`), all passing. The owner
+checked the pages in a browser and confirmed they match the design system.
 
 | Phase | State |
 |---|---|
@@ -21,7 +22,7 @@ against the Neon `dev` branch, all passing.
 | 5 Charity area | Done |
 | 6 Admin area | Done |
 | 7 Browser-only features | Done: inbox, certificate, expiry warnings, CSV reports |
-| 8 Tests and switch-over | Partly: unit and smoke tests done; deploy and switch-over left |
+| 8 Tests and switch-over | Partly: unit and smoke tests done, UI confirmed; deploy and switch-over left |
 
 Changes from the original plan, decided while building:
 
@@ -36,7 +37,7 @@ Changes from the original plan, decided while building:
   creates an admin account and shows a new access key once; only its bcrypt
   hash is stored.
 - **Uploads on Neon Object Storage** (bucket `verification-docs`, private), not
-  Vercel Blob. Files are checked by their first bytes (PDF, PNG, JPEG, 5 MB)
+  Vercel Blob. Files are checked by their first bytes (PDF, PNG, JPEG, 2 MB each, to stay under Vercel's 4.5 MB request limit)
   and opened only by admins through five-minute signed links.
 - **Pledges in their own table** instead of overwriting the need's fields; a
   need can take one pledge, enforced by a unique index and an atomic claim.
