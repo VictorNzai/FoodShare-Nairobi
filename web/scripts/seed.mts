@@ -2,6 +2,7 @@
 //   npm run db:seed              (empty database only)
 //   npm run db:seed -- --reset   (empties every table first; never on production)
 //   npm run db:seed -- --reset --bulk   (also a year of generated users and activity)
+//   add --simple for password "password123" and admin access key "admin123" (public: dev branches only)
 // Refuses to run on the production branch, and on a database that already has users.
 // All sample accounts share one random password, printed at the end.
 import { randomBytes } from "node:crypto";
@@ -34,8 +35,9 @@ if (process.argv.includes("--reset")) {
 
 // --bulk adds a year of generated activity on top; dev-style branches only
 const bulk = process.argv.includes("--bulk");
-if (bulk && (process.env.NEON_BRANCH === "production" || !process.env.NEON_BRANCH)) {
-  console.error("--bulk only runs on a named non-production branch (NEON_BRANCH).");
+const simple = process.argv.includes("--simple");
+if ((bulk || simple) && (process.env.NEON_BRANCH === "production" || !process.env.NEON_BRANCH)) {
+  console.error("--bulk and --simple only run on a named non-production branch (NEON_BRANCH).");
   process.exit(1);
 }
 
@@ -49,8 +51,8 @@ try {
     process.exit(1);
   }
 
-  const password = randomBytes(9).toString("base64url");
-  const accessKey = randomBytes(18).toString("base64url");
+  const password = simple ? "password123" : randomBytes(9).toString("base64url");
+  const accessKey = simple ? "admin123" : randomBytes(18).toString("base64url");
   const passwordHash = await hashSecret(password);
 
   await db.transaction(async (tx) => {

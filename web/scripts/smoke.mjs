@@ -181,7 +181,9 @@ check("signed link returns the same bytes", download.length === pdf.length && do
 
 // ---- Deleting accounts ----
 const pledgeCheck = await page(amina, "/donor/requests");
-check("seeded pledged need is not open before", !pledgeCheck.html.includes("Cooking oil"));
+// The seeded pledged need (Kibera kitchen's cooking oil) is need #2 after a reset
+const pledgedLink = 'href="/donor/requests/2"';
+check("seeded pledged need is not open before", !pledgeCheck.html.includes(pledgedLink));
 const donorsHtml = (await page(admin, "/admin/users?role=donor")).html.replaceAll('\\"', '"');
 const brianDonorId = /"id":(\d+),"name":"Brian Otieno"/.exec(donorsHtml)?.[1];
 const cafeId = /"id":(\d+),"name":"Java Corner Cafe"/.exec(donorsHtml)?.[1];
@@ -189,7 +191,7 @@ r = await admin.act("deleteUser", [Number(cafeId)], "/admin/users");
 check("admin deletes a donor who has offers", r.result?.ok === true, r.text.slice(0, 300));
 r = await admin.act("deleteUser", [Number(brianDonorId)], "/admin/users");
 check("admin deletes a donor who pledged", r.result?.ok === true, r.text.slice(0, 300));
-check("their pledged need is open again", (await page(amina, "/donor/requests")).html.includes("Cooking oil"));
+check("their pledged need is open again", (await page(amina, "/donor/requests")).html.includes(pledgedLink));
 const temp = client();
 await temp.act("signupDonor", { fullname: "Temp Donor", email: `temp${stamp}@foodshare.test`, phone: "0700 000000", password: "smoke-test-pass", confirmPassword: "smoke-test-pass" }, "/signup");
 await temp.act("login", { role: "donor", email: `temp${stamp}@foodshare.test`, password: "smoke-test-pass" }, "/login");
