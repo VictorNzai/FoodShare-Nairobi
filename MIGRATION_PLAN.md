@@ -36,8 +36,11 @@ this migration is meant to close.
 ### Stack
 
 - Next.js (App Router), TypeScript, React.
-- Neon Postgres, reached through `@neondatabase/serverless` (HTTP driver,
-  pooled), with Drizzle ORM. One Neon branch per pull request for previews.
+- Neon Postgres (project `purple-resonance-51062184`, branch `production`,
+  region us-east-2) with Drizzle ORM, over `pg` (node-postgres) and
+  `attachDatabasePool` from `@vercel/functions`, using the pooled
+  `DATABASE_URL`. Migrations use `DATABASE_URL_UNPOOLED`. One Neon branch per
+  pull request for previews. Env vars come from `neon env pull` (see `neon.ts`).
 - Private file storage on Vercel Blob for verification documents.
 - Auth.js with email and password. The role (donor, charity, admin) is stored
   in the session.
@@ -236,7 +239,7 @@ and a browser test proves it.
 |---|---|---|
 | The live database differs from what the code assumes | Phase 1 takes longer | Generate the schema from the database first, before any page work |
 | The database could not be reached from the development machine | Local work is blocked | Confirm access, or work against a local copy |
-| Serverless hosting opens many database connections | Errors under load | Neon's HTTP driver and pooled connection string; no long-lived pool needed |
+| Serverless hosting opens many database connections | Errors under load | Vercel Fluid compute with `attachDatabasePool`, and Neon's pooled `-pooler` URL |
 | MySQL-only SQL in today's routes (`insertId`, `IFNULL`, `DATE_FORMAT`, `ON DUPLICATE KEY`, about 18 places) | Queries fail on Postgres | All queries are rewritten in Drizzle anyway; report totals get unit tests |
 | Data copy from MySQL to Neon drops or changes rows | Missing or wrong data | Compare row counts and spot-check totals before switching; keep MySQL read-only for a week after |
 | History rewrite in phase 0 | Old clones break | Announce it and re-clone |
@@ -245,7 +248,8 @@ and a browser test proves it.
 
 ## 7. Decisions still needed
 
-1. **Hosting.** Decided: Vercel, with Neon in the same region.
+1. **Hosting.** Decided: Vercel. Neon runs in us-east-2 (Ohio), so set the
+   Vercel function region to `cle1` (Cleveland) to sit next to it.
 2. **Where uploads are stored.** Decided: Vercel Blob, private. The choice
    follows the hosting decision.
 3. **The product name.** The site says "FoodShare Kenya", the emails and
