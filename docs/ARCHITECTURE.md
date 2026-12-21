@@ -10,13 +10,14 @@ verify charities and look after users.
 
 | | Old app (still live) | New app (`web/`) |
 |---|---|---|
-| Pages | Static HTML on Netlify (`frontend/`, `netlify.toml`) | Next.js, one app |
-| API | Express on Render (`backend/`) | Server Actions and route handlers in the same Next.js app |
+| Pages | Static HTML on Netlify (`frontend/`, removed from the repo) | Next.js, one app |
+| API | Express on Render (`backend/`, removed from the repo) | Server Actions and route handlers in the same Next.js app |
 | Database | MySQL on Aiven (deleted) | Neon Postgres |
 | Uploads | Render's disk | Neon Object Storage |
 | Hosting | Netlify + Render | Vercel (planned, not deployed yet) |
 
-The old app stays up until the new one is deployed and the domain is switched.
+The old code is gone from `main` (it is in git history); its last deploys
+stay up on Netlify and Render until the new app is live and the domain is switched.
 Remaining steps are in section 0 of [`MIGRATION_PLAN.md`](../MIGRATION_PLAN.md).
 
 ```mermaid
@@ -209,5 +210,5 @@ They change data, so reseed afterwards.
 
 - Deploy to Vercel, migrate the `production` branch, create the first admin,
   switch the domain, then retire Netlify and Render.
-- Remove `frontend/`, `backend/` and the old fix-notes once the new app is live.
+- Shut down the Netlify site and the Render service once the new app is live.
 - Browser (Playwright) tests: the smoke script covers the flows over HTTP.

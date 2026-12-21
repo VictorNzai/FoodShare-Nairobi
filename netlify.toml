@@ -1,6 +1,0 @@
-[build]
-  publish = "frontend"
-  command = ""
-
-[build.environment]
-  SECRETS_SCAN_ENABLED = "false"

@@ -1,30 +1,9 @@
 {
   "name": "food-share-nairobi",
-  "version": "1.0.0",
-  "main": "backend/server.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon backend/server.js",
-    "start": "node backend/server.js"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "description": "",
+  "private": true,
+  "description": "Repo root: Neon project config (neon.ts). The app lives in web/.",
   "dependencies": {
     "@neon/config": "^1.18.1",
-    "@neon/env": "^2.1.30",
-    "bcrypt": "^6.0.0",
-    "body-parser": "^2.2.0",
-    "cors": "^2.8.5",
-    "dotenv": "^17.2.2",
-    "express": "^5.1.0",
-    "json2csv": "^6.0.0-alpha.2",
-    "multer": "^2.0.1",
-    "mysql": "^2.18.1",
-    "mysql2": "^3.14.1",
-    "nodemailer": "^7.0.4",
-    "nodemon": "^3.1.10"
+    "@neon/env": "^2.1.30"
   }
 }
