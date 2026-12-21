@@ -1,6 +1,34 @@
 # FoodShare-Nairobi
 
-FoodShare-Nairobi is a simple web application that links food donors with verified charitable organisations. The project consists of a Node.js/Express backend and a collection of static HTML pages that make up the frontend.
+FoodShare-Nairobi links food donors with verified charitable organisations.
+
+## The new app (`web/`)
+
+A Next.js and TypeScript rewrite on Neon Postgres replaces `backend/` and
+`frontend/`. See `MIGRATION_PLAN.md` for what changed and what is left.
+
+```bash
+cd web
+npm install
+neon env pull          # writes .env.local (never commit it)
+npm run db:migrate     # create the tables
+npm run db:seed        # sample data on a dev branch; prints the logins
+npm run dev            # http://localhost:3000
+```
+
+Other commands: `npm run typecheck`, `npm test`, `npm run build`,
+`npm run create-admin -- "Full Name" email@example.org`, and
+`node scripts/smoke.mjs <password> <access key>` against a running build.
+
+Email needs `EMAIL_USER` and `EMAIL_PASSWORD` (a Gmail app password); without
+them emails are printed to the console in development. Production also needs
+`APP_URL`, used in password reset links.
+
+## The old app
+
+The sections below describe the original Express and static HTML version.
+
+The project consists of a Node.js/Express backend and a collection of static HTML pages that make up the frontend.
 
 ## Directory structure
 

@@ -1,8 +1,60 @@
 # FoodShare: migration plan to Next.js and TypeScript
 
 Written 4 October 2026. Updated 21 December 2026: database moved from MySQL
-to Neon Postgres, hosting and uploads decided. Companion to `CODE_REVIEW.md`, which lists the problems
+to Neon Postgres, hosting and uploads decided. Phases 1 to 7 are built in
+`web/`; see section 0 for what is done and what is left. Companion to `CODE_REVIEW.md`, which lists the problems
 this migration is meant to close.
+
+## 0. Status (21 December 2026)
+
+Built in `web/` and pushed to `main`; `npm run build` passes, 13 unit tests
+pass and `scripts/smoke.mjs` runs 41 end-to-end checks across all three roles
+against the Neon `dev` branch, all passing.
+
+| Phase | State |
+|---|---|
+| 0 Clean-up | Done: secrets and uploads removed from git history |
+| 1 Foundation | Done: Drizzle schema, first migration, Neon wired in |
+| 2 Login and access | Done: own server-side sessions, rate limits, reset and email codes |
+| 3 Public and auth pages | Done: landing, 404, login, signup, forgot and reset password |
+| 4 Donor area | Done |
+| 5 Charity area | Done |
+| 6 Admin area | Done |
+| 7 Browser-only features | Done: inbox, certificate, expiry warnings, CSV reports |
+| 8 Tests and switch-over | Partly: unit and smoke tests done; deploy and switch-over left |
+
+Changes from the original plan, decided while building:
+
+- **No data copy.** The old MySQL database (on Aiven) was deleted, so there is
+  nothing to copy. The app starts empty; `npm run db:seed` fills a dev branch
+  with sample data, `npm run create-admin` makes the first real admin.
+- **Own sessions instead of Auth.js.** A random token in an httpOnly cookie,
+  only its SHA-256 hash in the `sessions` table. A ban or a password reset ends
+  every session at once, which a signed cookie cannot do.
+- **One `users` table** with a `role` column replaces `donor`, `charity` and
+  `admins`. The same email can hold one account per role. Promoting a user
+  creates an admin account and shows a new access key once; only its bcrypt
+  hash is stored.
+- **Uploads on Neon Object Storage** (bucket `verification-docs`, private), not
+  Vercel Blob. Files are checked by their first bytes (PDF, PNG, JPEG, 5 MB)
+  and opened only by admins through five-minute signed links.
+- **Pledges in their own table** instead of overwriting the need's fields; a
+  need can take one pledge, enforced by a unique index and an atomic claim.
+- **Audit log** of every admin change.
+- **Playwright not added.** The smoke script covers the flows over HTTP; add
+  browser tests if the interface starts breaking without anyone noticing.
+- The `design-system.html` reference page was not ported.
+
+Left to do (phase 8):
+
+1. Create the Vercel project with root directory `web`, region `cle1`, and
+   the env vars from `neon env pull` for the production branch, plus
+   `APP_URL`, `EMAIL_USER` and `EMAIL_PASSWORD`. Vercel reserves `AWS_*`
+   names, so set the storage keys as `STORAGE_ACCESS_KEY_ID`,
+   `STORAGE_SECRET_ACCESS_KEY`, `STORAGE_ENDPOINT_URL_S3` and `STORAGE_REGION`.
+2. Run `npm run db:migrate` against the production branch, then
+   `npm run create-admin`.
+3. Point the domain at Vercel; retire Netlify and Render.
 
 ## 1. Summary
 
@@ -41,9 +93,9 @@ this migration is meant to close.
   `attachDatabasePool` from `@vercel/functions`, using the pooled
   `DATABASE_URL`. Migrations use `DATABASE_URL_UNPOOLED`. One Neon branch per
   pull request for previews. Env vars come from `neon env pull` (see `neon.ts`).
-- Private file storage on Vercel Blob for verification documents.
-- Auth.js with email and password. The role (donor, charity, admin) is stored
-  in the session.
+- Private file storage on Neon Object Storage for verification documents.
+- Own server-side sessions (see section 0). The role (donor, charity, admin)
+  is on the user.
 - Zod for validation.
 - The existing `design-system.css`, `auth.css` and `app.css`, loaded as global
   styles. No Tailwind.
