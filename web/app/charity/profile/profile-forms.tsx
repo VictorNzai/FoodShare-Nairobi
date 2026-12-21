@@ -79,7 +79,7 @@ export function VerifyCharity(details: Details) {
       <Modal open={open} onClose={() => setOpen(false)} title="Verify Account" className="dialog dialog--form">
         <form onSubmit={onSubmit}>
           <p className="muted" style={{ marginBottom: "1rem" }}>
-            PDF, PNG or JPEG, up to 5 MB each. Only admins can see these documents.
+            PDF, PNG or JPEG, up to 2 MB each. Only admins can see these documents.
           </p>
           <div className="field">
             <label htmlFor="taxDoc">Upload Tax Compliance Certificate</label>

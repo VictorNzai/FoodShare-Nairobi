@@ -4,6 +4,7 @@ import { and, eq, or } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
+import { releasePledges } from "@/db/queries/needs";
 import { cases, donorOffers, feedback, users } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action";
 import { LINKS, notifyAdmins } from "@/lib/notify";
@@ -64,6 +65,9 @@ export async function deleteOwnAccount(data: FormData): Promise<ActionResult> {
     return fail("That password is not correct.");
   }
   await destroySession();
-  await db.delete(users).where(eq(users.id, user.id));
+  await db.transaction(async (tx) => {
+    await releasePledges(tx, user.id);
+    await tx.delete(users).where(eq(users.id, user.id));
+  });
   redirect("/");
 }

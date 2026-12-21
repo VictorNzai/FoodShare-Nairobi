@@ -30,7 +30,9 @@ export function signedDocumentUrl(key: string) {
 
 // Documents must be images or PDFs, checked by their first bytes, not by the
 // name or type the browser claims.
-const MAX_BYTES = 5 * 1024 * 1024;
+// Two files go up in one request, and Vercel caps a request body at 4.5 MB.
+// ponytail: 2 MB each; upload straight to the bucket with presigned PUTs if larger files are needed.
+const MAX_BYTES = 2 * 1024 * 1024;
 const SIGNATURES: Array<{ type: string; ext: string; bytes: number[] }> = [
   { type: "application/pdf", ext: "pdf", bytes: [0x25, 0x50, 0x44, 0x46] }, // %PDF
   { type: "image/png", ext: "png", bytes: [0x89, 0x50, 0x4e, 0x47] },
@@ -42,7 +44,7 @@ export type CheckedFile = { bytes: Uint8Array; type: string; ext: string };
 /** The file's bytes and real type, or an error message for the user. */
 export async function checkDocument(file: unknown, label: string): Promise<CheckedFile | string> {
   if (!(file instanceof File) || file.size === 0) return `Choose a file for ${label}.`;
-  if (file.size > MAX_BYTES) return `${label} must be 5 MB or smaller.`;
+  if (file.size > MAX_BYTES) return `${label} must be 2 MB or smaller.`;
   const bytes = new Uint8Array(await file.arrayBuffer());
   const match = SIGNATURES.find((s) => s.bytes.every((b, i) => bytes[i] === b));
   if (!match) return `${label} must be a PDF, PNG or JPEG file.`;

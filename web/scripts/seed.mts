@@ -1,5 +1,6 @@
 // Fill an empty database with sample data for trying the app.
-//   npm run db:seed
+//   npm run db:seed              (empty database only)
+//   npm run db:seed -- --reset   (empties every table first; never on production)
 // Refuses to run on the production branch, and on a database that already has users.
 // All sample accounts share one random password, printed at the end.
 import { randomBytes } from "node:crypto";
@@ -16,7 +17,18 @@ if (process.env.NEON_BRANCH === "production" && process.env.SEED_PRODUCTION !== 
 const { db, pool } = await import("../db");
 const s = await import("../db/schema");
 const { hashSecret } = await import("../lib/password");
-const { count } = await import("drizzle-orm");
+const { count, sql } = await import("drizzle-orm");
+
+if (process.argv.includes("--reset")) {
+  if (process.env.NEON_BRANCH === "production" || !process.env.NEON_BRANCH) {
+    console.error("--reset only runs on a named non-production branch (NEON_BRANCH).");
+    process.exit(1);
+  }
+  const { rows } = await db.execute(sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`);
+  const tables = rows.map((r) => `"${String(r.tablename)}"`).join(", ");
+  await db.execute(sql.raw(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`));
+  console.log(`Emptied ${rows.length} tables on branch ${process.env.NEON_BRANCH}.`);
+}
 
 const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000);
 const day = (days: number) => daysFromNow(days).toISOString().slice(0, 10);

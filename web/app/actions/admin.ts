@@ -4,6 +4,7 @@ import { and, count, eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
+import { releasePledges } from "@/db/queries/needs";
 import { auditLog, cases, charityProfiles, charityVerifications, users } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
@@ -123,6 +124,7 @@ export async function deleteUser(id: number): Promise<ActionResult> {
   await db.transaction(async (tx) => {
     // Logged first: the target id stays in the log after the user is gone
     await audit(tx, admin.id, user.role === "admin" ? "admin.demote" : "user.delete", user.id, { role: user.role, email: user.email });
+    await releasePledges(tx, user.id);
     await tx.delete(users).where(eq(users.id, user.id));
   });
   refresh();

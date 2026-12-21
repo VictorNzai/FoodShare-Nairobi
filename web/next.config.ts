@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pg"],
   experimental: {
     // Verification uploads: two documents of up to 5 MB each
-    serverActions: { bodySizeLimit: "11mb" },
+    serverActions: { bodySizeLimit: "4.5mb" },
   },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],

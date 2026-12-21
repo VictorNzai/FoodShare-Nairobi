@@ -6,3 +6,6 @@ node_modules/
 .env.local
 .env.*.local
 .neon
+
+# Sample logins printed by npm run db:seed
+seed-logins.local.txt

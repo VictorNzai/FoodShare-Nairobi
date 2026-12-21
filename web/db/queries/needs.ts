@@ -1,7 +1,7 @@
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { foodNeeds, users } from "@/db/schema";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { db, type Tx } from "@/db";
+import { foodNeedPledges, foodNeeds, users } from "@/db/schema";
 
 const columns = {
   id: foodNeeds.id,
@@ -33,3 +33,16 @@ export async function needById(id: number) {
 }
 
 export type Need = Awaited<ReturnType<typeof openNeeds>>[number];
+
+/** Before a user is deleted: needs they pledged to go back to Pending, or they would stay Scheduled forever */
+export function releasePledges(tx: Tx, userId: number) {
+  return tx
+    .update(foodNeeds)
+    .set({ status: "Pending" })
+    .where(
+      and(
+        eq(foodNeeds.status, "Scheduled"),
+        inArray(foodNeeds.id, tx.select({ id: foodNeedPledges.foodNeedId }).from(foodNeedPledges).where(eq(foodNeedPledges.donorId, userId))),
+      ),
+    );
+}

@@ -2,7 +2,7 @@
 // Run against a freshly seeded dev branch and a running build:
 //   npm run build && npx next start -p 3100     (in one terminal)
 //   node scripts/smoke.mjs <seed password> <seed admin access key>
-// It changes data, so reseed (empty the dev branch) before running it again.
+// It changes data: run `npm run db:seed -- --reset` on the dev branch before running it again.
 import { readFileSync } from "node:fs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const [password, accessKey] = process.argv.slice(2);
@@ -154,6 +154,51 @@ const doc = await amina.send("/api/admin/documents/1?doc=tax");
 check("documents refused to non-admins", doc.status === 403, doc.status);
 r = await amina.act("reviewVerification", [1, "approved"], "/admin/verifications");
 check("donor calling an admin action directly is refused", r.result?.ok !== true, `${r.status} ${r.redirect}`);
+
+// ---- Signup, document upload to Neon Object Storage, signed download ----
+const stamp = Date.now();
+const fresh = client();
+r = await fresh.act("signupCharity", { orgname: "Smoke Test Shelter", email: `shelter${stamp}@foodshare.test`, phone: "0711 000111", reg: `ST-${stamp}`, institutionType: "Community Kitchen", password: "smoke-test-pass", confirmPassword: "smoke-test-pass" }, "/signup");
+check("charity signs up", r.result?.ok === true, r.text.slice(0, 200));
+r = await fresh.act("signupCharity", { orgname: "Again", email: `shelter${stamp}@foodshare.test`, phone: "0711 000111", reg: "X-1", institutionType: "Community Kitchen", password: "smoke-test-pass", confirmPassword: "smoke-test-pass" }, "/signup");
+check("duplicate signup refused", r.result?.ok === false, r.text.slice(0, 200));
+r = await fresh.act("login", { role: "charity", email: `shelter${stamp}@foodshare.test`, password: "smoke-test-pass" }, "/login");
+check("new charity logs in", r.redirect?.includes("/charity"), r.text.slice(0, 200));
+const pdf = new TextEncoder().encode(`%PDF-1.4\n% smoke ${stamp}\n%%EOF\n`);
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const fake = new TextEncoder().encode("<html>not a pdf</html>");
+r = await fresh.act("submitVerification", { address: "Kasarani", contact: "0711 000111", description: "Smoke test", taxDoc: new File([fake], "tax.pdf", { type: "application/pdf" }), incorporationDoc: new File([png], "inc.png", { type: "image/png" }) }, "/charity/profile");
+check("file pretending to be a PDF refused", r.result?.ok === false, r.text.slice(0, 200));
+r = await fresh.act("submitVerification", { address: "Kasarani", contact: "0711 000111", description: "Smoke test", taxDoc: new File([pdf], "tax.pdf", { type: "application/pdf" }), incorporationDoc: new File([png], "inc.png", { type: "image/png" }) }, "/charity/profile");
+check("verification documents uploaded to the bucket", r.result?.ok === true, r.text.slice(0, 300));
+const vhtml = (await page(admin, "/admin/verifications")).html.replaceAll('\\"', '"');
+const vid = /"id":(\d+),"charityName":"Smoke Test Shelter"/.exec(vhtml)?.[1];
+const link = await admin.send(`/api/admin/documents/${vid}?doc=tax`);
+const signed = link.headers.get("location");
+check("admin gets a signed document link", link.status === 302 && signed?.startsWith("http"), `${link.status} ${vid}`);
+const download = signed ? new Uint8Array(await (await fetch(signed)).arrayBuffer()) : new Uint8Array();
+check("signed link returns the same bytes", download.length === pdf.length && download.every((b, i) => b === pdf[i]), download.length);
+
+// ---- Deleting accounts ----
+const pledgeCheck = await page(amina, "/donor/requests");
+check("seeded pledged need is not open before", !pledgeCheck.html.includes("Cooking oil"));
+const donorsHtml = (await page(admin, "/admin/users?role=donor")).html.replaceAll('\\"', '"');
+const brianDonorId = /"id":(\d+),"name":"Brian Otieno"/.exec(donorsHtml)?.[1];
+const cafeId = /"id":(\d+),"name":"Java Corner Cafe"/.exec(donorsHtml)?.[1];
+r = await admin.act("deleteUser", [Number(cafeId)], "/admin/users");
+check("admin deletes a donor who has offers", r.result?.ok === true, r.text.slice(0, 300));
+r = await admin.act("deleteUser", [Number(brianDonorId)], "/admin/users");
+check("admin deletes a donor who pledged", r.result?.ok === true, r.text.slice(0, 300));
+check("their pledged need is open again", (await page(amina, "/donor/requests")).html.includes("Cooking oil"));
+const temp = client();
+await temp.act("signupDonor", { fullname: "Temp Donor", email: `temp${stamp}@foodshare.test`, phone: "0700 000000", password: "smoke-test-pass", confirmPassword: "smoke-test-pass" }, "/signup");
+await temp.act("login", { role: "donor", email: `temp${stamp}@foodshare.test`, password: "smoke-test-pass" }, "/login");
+r = await temp.act("deleteOwnAccount", { password: "wrong" }, "/donor/account");
+check("account deletion needs the password", r.result?.ok === false, r.text.slice(0, 200));
+r = await temp.act("deleteOwnAccount", { password: "smoke-test-pass" }, "/donor/account");
+check("donor deletes own account", r.redirect !== null && r.redirect !== undefined, `${r.status} ${r.text.slice(0, 200)}`);
+r = await temp.act("login", { role: "donor", email: `temp${stamp}@foodshare.test`, password: "smoke-test-pass" }, "/login");
+check("deleted account cannot log in", r.result?.ok === false);
 
 r = await amina.act("logout", [], "/donor");
 p = await page(amina, "/donor");
