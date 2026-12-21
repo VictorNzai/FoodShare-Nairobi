@@ -356,3 +356,7 @@
 .certificate-head { text-align: center; }
 .certificate-name { font-family: var(--display); font-size: clamp(1.6rem, 5vw, 2.4rem); font-weight: 800; text-transform: uppercase; overflow-wrap: anywhere; }
 @media print { body { background: #fff; } .no-print { display: none !important; } }
+/* The users page tabs are links, so they match the segmented buttons */
+.segmented a { flex: 1; display: grid; place-items: center; height: 40px; padding: 0 clamp(0.6rem, 2.5vw, 1.1rem); border-radius: var(--radius-pill); font-family: var(--display); font-stretch: 108%; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft); text-decoration: none; transition: background-color 0.25s ease, color 0.25s ease; }
+.segmented a:hover { color: var(--ink); }
+.segmented a.active { background: var(--olive); color: var(--cream); }

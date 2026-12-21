@@ -1,9 +1,11 @@
 // Fill an empty database with sample data for trying the app.
 //   npm run db:seed              (empty database only)
 //   npm run db:seed -- --reset   (empties every table first; never on production)
+//   npm run db:seed -- --reset --bulk   (also a year of generated users and activity)
 // Refuses to run on the production branch, and on a database that already has users.
 // All sample accounts share one random password, printed at the end.
 import { randomBytes } from "node:crypto";
+import type { Tx } from "../db";
 
 try {
   process.loadEnvFile(".env.local");
@@ -28,6 +30,13 @@ if (process.argv.includes("--reset")) {
   const tables = rows.map((r) => `"${String(r.tablename)}"`).join(", ");
   await db.execute(sql.raw(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`));
   console.log(`Emptied ${rows.length} tables on branch ${process.env.NEON_BRANCH}.`);
+}
+
+// --bulk adds a year of generated activity on top; dev-style branches only
+const bulk = process.argv.includes("--bulk");
+if (bulk && (process.env.NEON_BRANCH === "production" || !process.env.NEON_BRANCH)) {
+  console.error("--bulk only runs on a named non-production branch (NEON_BRANCH).");
+  process.exit(1);
 }
 
 const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000);
@@ -111,6 +120,7 @@ try {
       { userId: admin.id, message: "New Dawn Rehab Centre submitted documents for verification.", link: "/admin/verifications" },
     ]);
     console.log(`Seeded sample data (completed offer #${completed.id}).`);
+    if (bulk) await seedBulk(tx, admin.id, passwordHash, await hashSecret(accessKey));
   });
 
   console.log(`Branch: ${process.env.NEON_BRANCH ?? "(unknown)"}`);
@@ -120,6 +130,103 @@ try {
   console.log("  Charities: hope@foodshare.test, kitchen@foodshare.test (verified), newdawn@foodshare.test (pending)");
   console.log(`Admin access key: ${accessKey}`);
   console.log("Pickup code for Amina's scheduled vegetables offer: 482913");
+  if (bulk) console.log("Bulk accounts (same password): admin2-5@, donor001-080@, charity01-30@foodshare.test (admins use the same access key)");
 } finally {
   await pool.end();
+}
+
+// A year of plausible activity. Random but valid: every row passes the schema's checks.
+async function seedBulk(tx: Tx, adminId: number, passwordHash: string, accessKeyHash: string) {
+  const { FOOD_CATEGORIES, UNITS, INSTITUTION_TYPES, FEEDBACK_CATEGORIES } = await import("../lib/validation");
+  const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
+  const int = (lo: number, hi: number) => lo + Math.floor(Math.random() * (hi - lo + 1));
+  const chance = (p: number) => Math.random() < p;
+  const code = () => String(int(0, 999_999)).padStart(6, "0");
+  const insert = async <T,>(table: Parameters<Tx["insert"]>[0], rows: T[]) => {
+    for (let i = 0; i < rows.length; i += 500) await tx.insert(table).values(rows.slice(i, i + 500) as never);
+  };
+  const first = ["Wanjiku", "Otieno", "Achieng", "Kamau", "Njeri", "Mwangi", "Akinyi", "Kiprop", "Chebet", "Mutua", "Wambui", "Omondi", "Nyambura", "Kipchoge", "Atieno", "Karanja", "Moraa", "Ndungu", "Jepkosgei", "Musyoka"];
+  const last = ["Kariuki", "Odhiambo", "Wafula", "Njoroge", "Kimani", "Ochieng", "Mutiso", "Koech", "Gitau", "Owino", "Macharia", "Barasa", "Chege", "Rotich", "Nyaga"];
+  const businesses = ["Bakery", "Supermarket", "Hotel", "Restaurant", "Caterers", "Grocers", "Butchery", "Cafe"];
+  const areas = ["Westlands", "Kilimani", "Lavington", "South B", "South C", "Karen", "Kasarani", "Embakasi", "Eastleigh", "Parklands", "Langata", "Ruaka", "Rongai", "Kileleshwa", "Upper Hill", "CBD", "Githurai", "Kawangware", "Mathare", "Kibera"];
+  const place = () => `${pick(areas)}, Nairobi`;
+  const phone = () => `07${int(10, 99)} ${int(100000, 999999)}`;
+  const foods: Record<string, string[]> = {
+    Cereals: ["Rice", "Maize flour", "Wheat flour", "Oats"], Vegetables: ["Sukuma wiki", "Cabbages", "Tomatoes", "Carrots", "Onions"],
+    Fruits: ["Bananas", "Mangoes", "Oranges", "Avocados", "Pineapples"], Dairy: ["Milk", "Yoghurt", "Cheese"], "Baked Goods": ["Bread", "Mandazi", "Cakes", "Chapati"],
+    "Canned Foods": ["Beans", "Tomato paste", "Tuna", "Sweetcorn"], "Meat & Poultry": ["Chicken", "Beef", "Sausages"], Other: ["Prepared meals", "Cooking oil", "Sugar"],
+  };
+
+  // Users: 4 more admins, 80 donors (2 banned), 30 charities (20 verified, 6 pending, 4 rejected)
+  const user = (role: "admin" | "donor" | "charity", name: string, email: string, extra = {}) => ({ role, name, email, phone: phone(), passwordHash, createdAt: daysFromNow(-int(1, 365)), ...(chance(0.7) ? { emailVerifiedAt: new Date() } : {}), ...extra });
+  const admins = await tx.insert(s.users).values([2, 3, 4, 5].map((n) => user("admin", `${pick(first)} ${pick(last)}`, `admin${n}@foodshare.test`, { accessKeyHash, emailVerifiedAt: new Date() }))).returning({ id: s.users.id });
+  const donors = await tx.insert(s.users).values(Array.from({ length: 80 }, (_, i) => {
+    const n = String(i + 1).padStart(3, "0");
+    return user("donor", i % 4 === 3 ? `${pick(last)} ${pick(businesses)}` : `${pick(first)} ${pick(last)}`, `donor${n}@foodshare.test`, i % 27 === 26 ? { status: "banned" } : {});
+  })).returning({ id: s.users.id, name: s.users.name, status: s.users.status });
+  const charities = await tx.insert(s.users).values(Array.from({ length: 30 }, (_, i) => {
+    const type = INSTITUTION_TYPES[i % 3];
+    return user("charity", `${pick(areas)} ${type === "Community Kitchen" ? "Community Kitchen" : type === "Children's Home" ? "Children's Home" : "Recovery Centre"} ${i + 1}`, `charity${String(i + 1).padStart(2, "0")}@foodshare.test`);
+  })).returning({ id: s.users.id, name: s.users.name });
+  const reviewers = [adminId, ...admins.map((a) => a.id)];
+  const verified = charities.slice(0, 20), pending = charities.slice(20, 26), rejected = charities.slice(26);
+  const activeDonors = donors.filter((d) => d.status === "active");
+
+  await insert(s.charityProfiles, charities.map((c, i) => {
+    const address = place();
+    return { userId: c.id, registrationNumber: `NB-${2015 + (i % 10)}-${String(1000 + i)}`, institutionType: INSTITUTION_TYPES[i % 3], address, contact: phone(), description: `Supports ${int(30, 400)} people in ${address.split(",")[0]}.`, ...(i < 20 ? { verifiedAt: daysFromNow(-int(30, 300)) } : {}) };
+  }));
+  const verification = (c: { id: number }, status: "approved" | "pending" | "rejected", ago: number) => ({
+    charityId: c.id, address: place(), contact: phone(), description: "Registered charity serving Nairobi residents.", taxDocKey: `seed/${c.id}-tax.pdf`, incorporationDocKey: `seed/${c.id}-inc.pdf`, status, submittedAt: daysFromNow(-ago),
+    ...(status === "pending" ? {} : { reviewedBy: pick(reviewers), reviewedAt: daysFromNow(-ago + 1) }),
+  });
+  await insert(s.charityVerifications, [...verified.map((c) => verification(c, "approved", int(31, 300))), ...pending.map((c) => verification(c, "pending", int(0, 10))), ...rejected.map((c) => verification(c, "rejected", int(5, 60)))]);
+
+  // 700 offers over the past year; old ones are settled, recent ones still open
+  const offers = Array.from({ length: 700 }, () => {
+    const age = int(0, 365), category = pick(FOOD_CATEGORIES), created = daysFromNow(-age - Math.random());
+    const status = age > 10 ? (chance(0.75) ? "Completed" : chance(0.6) ? "Denied" : "Pending") : pick(["Pending", "Pending", "Scheduled", "Completed", "Denied"] as const);
+    const pickupAt = daysFromNow(-age + int(1, 3) + 0.4);
+    return {
+      donorId: pick(activeDonors).id, charityId: pick(verified).id, foodType: category, description: `${pick(foods[category])} - ${pick(["surplus stock", "end of day", "near expiry", "event leftovers", "overstock"])}`,
+      quantity: int(2, 200), unit: pick(UNITS), expiry: day(-age + int(1, 30)), pickupAddress: place(), status, createdAt: created,
+      ...(status === "Scheduled" ? { pickupAt, pickupCode: code() } : {}),
+      ...(status === "Completed" ? { pickupAt, completedAt: pickupAt, peopleFed: int(5, 300) } : {}),
+    };
+  });
+  await insert(s.donorOffers, offers);
+  const offerIds = await tx.select({ id: s.donorOffers.id, donorId: s.donorOffers.donorId, charityId: s.donorOffers.charityId, status: s.donorOffers.status }).from(s.donorOffers);
+
+  await insert(s.foodDonations, Array.from({ length: 300 }, () => {
+    const age = int(0, 365), category = pick(FOOD_CATEGORIES);
+    const status = age > 14 ? pick(["Delivered", "Delivered", "Delivered", "Cancelled"] as const) : pick(["Pending", "Scheduled", "Picked Up", "Delivered"] as const);
+    return { donorId: pick(activeDonors).id, category, description: pick(foods[category]), quantity: int(1, 150), unit: pick(UNITS), expiry: day(-age + int(2, 60)), pickupAddress: place(), status, createdAt: daysFromNow(-age), ...(status === "Pending" ? {} : { charityId: pick(verified).id }) };
+  }));
+
+  // 200 needs; Scheduled ones carry exactly one pledge
+  const needs = await tx.insert(s.foodNeeds).values(Array.from({ length: 200 }, () => {
+    const age = int(0, 365), category = pick(FOOD_CATEGORIES);
+    return { charityId: pick(verified).id, foodItem: pick(foods[category]), quantity: int(5, 300), unit: pick(["kg", "l"] as const), pickupLocation: place(), urgent: chance(0.2), notes: chance(0.4) ? pick(["Running low this week", "For our weekend feeding programme", "Any amount helps", "Needed before school opens"]) : null,
+      status: age > 20 ? pick(["Completed", "Completed", "Pending"] as const) : pick(["Pending", "Pending", "Scheduled"] as const), createdAt: daysFromNow(-age) };
+  })).returning({ id: s.foodNeeds.id, status: s.foodNeeds.status });
+  await insert(s.foodNeedPledges, needs.filter((n) => n.status === "Scheduled").map((n) => ({ foodNeedId: n.id, donorId: pick(activeDonors).id, pickupLocation: place(), pickupDate: day(int(1, 7)), contactPhone: phone() })));
+
+  const everyone = [...activeDonors, ...charities];
+  await insert(s.feedback, Array.from({ length: 180 }, () => ({
+    userId: pick(everyone).id, category: pick(FEEDBACK_CATEGORIES), rating: chance(0.85) ? int(2, 5) : null, createdAt: daysFromNow(-int(0, 365)),
+    comment: pick(["Pickup was smooth, thank you!", "The app is easy to use.", "Please add SMS alerts.", "The charity never confirmed my offer.", "Great initiative for Nairobi.", "Could you add a map view?", "The page was slow to load today.", "Love seeing how many people were fed."]),
+  })));
+  const denied = offerIds.filter((o) => o.status === "Denied");
+  await insert(s.cases, Array.from({ length: 40 }, (_, i) => {
+    const status = pick(["Open", "Open", "In Review", "Resolved", "Dismissed"] as const), done = status === "Resolved" || status === "Dismissed";
+    const base = i % 3 === 0 && denied.length
+      ? (() => { const o = pick(denied); return { kind: "appeal" as const, reporterId: o.charityId, offerId: o.id, description: "We were unable to collect in time and would like this reviewed." }; })()
+      : { kind: "complaint" as const, reporterId: pick(activeDonors).id, description: pick(["My offer expired before anyone answered.", "The charity was rude at pickup.", "Pickup was missed twice.", "I was asked for payment at pickup."]) };
+    return { ...base, status, createdAt: daysFromNow(-int(0, 120)), ...(done ? { handledBy: pick(reviewers), outcome: status === "Resolved" ? "Contacted both parties; resolved." : "No evidence of a problem." } : {}) };
+  }));
+  await insert(s.notifications, Array.from({ length: 300 }, () => {
+    const o = pick(offerIds);
+    return { userId: o.donorId, message: `Your offer #${o.id} is now ${o.status}.`, link: "/donor/donations", createdAt: daysFromNow(-int(0, 60)), ...(chance(0.6) ? { readAt: new Date() } : {}) };
+  }));
+  console.log(`Bulk: 4 admins, ${donors.length} donors, ${charities.length} charities, ${offers.length} offers, 300 donations, ${needs.length} needs, 180 feedback, 40 cases, 300 notifications.`);
 }
