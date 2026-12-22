@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { SmallIcon } from "./icon";
+
+const noop = () => () => {};
 
 // Styled calendar for a date input (React port of enhanceDateInput in js/ui.js).
 // The <input type="date"> stays the source of truth, so typing, required,
@@ -36,15 +38,13 @@ export function DateField({ id, name, label, required, min, max, defaultValue = 
   const [value, setValue] = useState(defaultValue);
   const [view, setView] = useState(() => fromISO(defaultValue || toISO(new Date())));
   const [focusISO, setFocusISO] = useState<string | null>(null);
-  const [supported, setSupported] = useState(false);
+  const supported = useSyncExternalStore(noop, () => "popover" in HTMLElement.prototype, () => false);
   const inputRef = useRef<HTMLInputElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
   const popId = useId();
-
-  useEffect(() => setSupported("popover" in HTMLElement.prototype), []);
 
   const allowed = (iso: string) => !(min && iso < min) && !(max && iso > max);
   const isOpen = () => popRef.current?.matches(":popover-open") ?? false;

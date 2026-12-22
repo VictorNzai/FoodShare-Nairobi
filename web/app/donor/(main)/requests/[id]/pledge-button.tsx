@@ -6,15 +6,13 @@ import { DateField } from "@/components/ui/date-field";
 import { Modal } from "@/components/ui/dialogs";
 import { PillArrow } from "@/components/ui/icon";
 import { useSubmit } from "@/components/ui/form";
-import { toast } from "@/components/ui/toast";
 
 export function PledgeButton({ needId, today }: { needId: number; today: string }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const { pending, onSubmit } = useSubmit(pledgeToNeed, {
-    onSuccess: ({ message }) => {
+    onSuccess: () => {
       setOpen(false);
-      toast(message ?? "Pledge submitted! Thank you for helping.", "success");
     },
     onError: setError,
   });

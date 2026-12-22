@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { postFoodNeed } from "@/app/actions/charity";
 import { PillSubmit, useSubmit } from "@/components/ui/form";
+import { FOODS } from "@/lib/foods";
+
+const ALL_FOODS = [...new Set(Object.values(FOODS).flat())].sort();
 
 export function NeedForm() {
   const [posted, setPosted] = useState(false);
@@ -35,7 +38,12 @@ export function NeedForm() {
     <form className="panel card" onSubmit={onSubmit}>
       <div className="field">
         <label htmlFor="foodItem">Food Item</label>
-        <input type="text" id="foodItem" name="foodItem" className="input" required maxLength={200} />
+        <input type="text" id="foodItem" name="foodItem" list="need-foods" className="input" required maxLength={200} autoComplete="off" placeholder="Search, e.g. Maize flour, or type your own" />
+        <datalist id="need-foods">
+          {ALL_FOODS.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
       </div>
       <div className="field-row">
         <div className="field">

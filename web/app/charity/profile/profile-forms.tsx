@@ -4,7 +4,6 @@ import { useState } from "react";
 import { submitVerification, updateCharityProfile } from "@/app/actions/charity";
 import { Modal } from "@/components/ui/dialogs";
 import { useSubmit } from "@/components/ui/form";
-import { toast } from "@/components/ui/toast";
 
 type Details = { address: string; contact: string; description: string };
 
@@ -32,9 +31,8 @@ function DetailFields({ address, contact, description, prefix }: Details & { pre
 export function EditCharityProfile({ name, ...details }: Details & { name: string }) {
   const [open, setOpen] = useState(false);
   const { pending, onSubmit } = useSubmit(updateCharityProfile, {
-    onSuccess: ({ message }) => {
+    onSuccess: () => {
       setOpen(false);
-      toast(message ?? "Profile updated!", "success");
     },
   });
   return (
@@ -66,9 +64,8 @@ export function EditCharityProfile({ name, ...details }: Details & { name: strin
 export function VerifyCharity(details: Details) {
   const [open, setOpen] = useState(false);
   const { pending, onSubmit } = useSubmit(submitVerification, {
-    onSuccess: ({ message }) => {
+    onSuccess: () => {
       setOpen(false);
-      toast(message ?? "Verification submitted!", "success");
     },
   });
   return (

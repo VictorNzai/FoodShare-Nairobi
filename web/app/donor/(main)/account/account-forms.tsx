@@ -5,14 +5,11 @@ import { sendVerificationCode, verifyEmailCode } from "@/app/actions/auth";
 import { updateDonorProfile } from "@/app/actions/donor";
 import { Modal } from "@/components/ui/dialogs";
 import { useAction, useSubmit } from "@/components/ui/form";
-import { toast } from "@/components/ui/toast";
 
 export function VerifyEmail() {
   const [sent, setSent] = useState(false);
   const send = useAction();
-  const verify = useSubmit(verifyEmailCode, {
-    onSuccess: ({ message }) => toast(message ?? "Email verified successfully!", "success"),
-  });
+  const verify = useSubmit(verifyEmailCode);
   return (
     <div style={{ marginTop: "1.25rem" }}>
       <button type="button" className="btn" disabled={send.pending} onClick={() => send.run(sendVerificationCode, () => setSent(true))}>
@@ -47,9 +44,8 @@ export function VerifyEmail() {
 export function EditProfile({ name, email, phone }: { name: string; email: string; phone: string }) {
   const [open, setOpen] = useState(false);
   const { pending, onSubmit } = useSubmit(updateDonorProfile, {
-    onSuccess: ({ message }) => {
+    onSuccess: () => {
       setOpen(false);
-      toast(message ?? "Profile updated!", "success");
     },
   });
   return (

@@ -30,8 +30,9 @@ export function useSubmit(
         const result = await action(data);
         if (!result) return; // the action redirected
         if (result.ok) {
-          if (onSuccess) onSuccess(result, form);
-          else if (result.message) toast(result.message, "success");
+          // Every success is confirmed with a toast; onSuccess only adds follow-up (close a dialog, redirect)
+          if (result.message) toast(result.message, "success");
+          onSuccess?.(result, form);
         } else if (onError) onError(result.error);
         else toast(result.error, "error");
       } catch (err) {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "./styles/landing.css";
 import { LandingEffects } from "@/components/landing-effects";
 
@@ -13,7 +14,7 @@ export default function LandingPage() {
     <div className="landing">
           <header id="header">
             <div className="nav-container">
-              <a href="/" className="logo">
+              <Link href="/" className="logo">
                 <svg
                   className="logo-icon"
                   viewBox="0 0 48 48"
@@ -26,7 +27,7 @@ export default function LandingPage() {
                   />
                 </svg>
                 <span>FoodShare Kenya</span>
-              </a>
+              </Link>
 
               <nav className="nav-links" aria-label="Primary">
                 <a href="#how-it-works">How It Works</a>

@@ -3,13 +3,11 @@
 import { useRouter } from "next/navigation";
 import { resetPassword } from "@/app/actions/auth";
 import { PillSubmit, useSubmit } from "@/components/ui/form";
-import { toast } from "@/components/ui/toast";
 
 export function ResetForm({ token }: { token: string }) {
   const router = useRouter();
   const { pending, onSubmit } = useSubmit(resetPassword, {
-    onSuccess: ({ message }) => {
-      toast(message ?? "Password reset successful.", "success");
+    onSuccess: () => {
       setTimeout(() => router.push("/login"), 1400);
     },
   });

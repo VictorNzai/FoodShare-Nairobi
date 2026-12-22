@@ -34,8 +34,7 @@ function LoginLink() {
 export function SignupForms() {
   const [isDonor, setIsDonor] = useState(true);
   const router = useRouter();
-  const onSuccess = ({ message }: { message?: string }) => {
-    toast(message ?? "Account created. Please log in.", "success");
+  const onSuccess = () => {
     // Signing up does not sign you in, so continue at the login page
     setTimeout(() => router.push("/login"), REDIRECT_DELAY);
   };

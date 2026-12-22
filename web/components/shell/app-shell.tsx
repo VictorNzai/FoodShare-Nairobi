@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { notifications } from "@/db/schema";
@@ -67,10 +68,10 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
       </div>
       <Overlay />
       <aside className="app-sidebar" id="appSidebar">
-        <a href="/" className="app-logo">
+        <Link href="/" className="app-logo">
           <Logo />
           <span>FoodShare Kenya</span>
-        </a>
+        </Link>
         <div className="app-role">{nav.label}</div>
         <ShellNav label={nav.label} items={nav.items} alertOn={alertOn} />
         <div className="app-sidebar-foot">

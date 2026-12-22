@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { submitCase, submitFeedback } from "@/app/actions/shared";
 import { PillSubmit, useSubmit } from "@/components/ui/form";
-import { toast } from "@/components/ui/toast";
 import { FEEDBACK_CATEGORIES } from "@/lib/validation";
 
 export function FeedbackForm({ home }: { home: string }) {
@@ -12,8 +11,7 @@ export function FeedbackForm({ home }: { home: string }) {
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const { pending, onSubmit } = useSubmit(submitFeedback, {
     onSuccess: (_, form) => {
-      // Show thank you message briefly, then go back to the dashboard
-      setMessage({ text: "Thank you for your feedback! Redirecting to dashboard...", ok: true });
+      // The toast thanks them; give it a moment, then go back to the dashboard
       form.reset();
       setTimeout(() => router.push(home), 1200);
     },
@@ -53,8 +51,7 @@ export function FeedbackForm({ home }: { home: string }) {
 
 export function CaseForm({ role }: { role: "donor" | "charity" }) {
   const { pending, onSubmit } = useSubmit(submitCase, {
-    onSuccess: ({ message }, form) => {
-      toast(message ?? "Report sent.", "success");
+    onSuccess: (_, form) => {
       form.reset();
     },
   });

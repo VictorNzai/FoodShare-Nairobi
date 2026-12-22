@@ -5,7 +5,6 @@ import { createOffer } from "@/app/actions/donor";
 import { FoodFields } from "@/components/donor/food-fields";
 import { Modal } from "@/components/ui/dialogs";
 import { useSubmit } from "@/components/ui/form";
-import { toast } from "@/components/ui/toast";
 
 type Charity = { id: number; name: string; email: string; phone: string | null; reg: string; address: string | null; institutionType: string };
 
@@ -16,10 +15,9 @@ export function CharityCards({ charities, today }: { charities: Charity[]; today
   // Remount the form after an offer so every field, the date picker too, starts empty
   const [round, setRound] = useState(0);
   const { pending, onSubmit } = useSubmit(createOffer, {
-    onSuccess: ({ message }) => {
+    onSuccess: () => {
       setRound((r) => r + 1);
       setOffering(false);
-      toast(message ?? "Offer submitted successfully!", "success");
     },
     onError: setError,
   });
