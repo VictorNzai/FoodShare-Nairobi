@@ -193,9 +193,9 @@
   display: none;
 }
 
-/* A single form or profile card shouldn't stretch across a wide screen */
+/* Form and profile pages: use the page width, but stop before lines get very long on huge screens */
 .narrow {
-  max-width: 620px;
+  max-width: 1100px;
 }
 
 .profile-head {

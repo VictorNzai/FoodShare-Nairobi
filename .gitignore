@@ -9,3 +9,6 @@ node_modules/
 
 # Sample logins printed by npm run db:seed
 seed-logins.local.txt
+
+.vercel
+.env*
