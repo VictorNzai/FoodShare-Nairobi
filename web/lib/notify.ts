@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, and } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { after } from "next/server";
 import { db } from "@/db";
 import { notifications, users } from "@/db/schema";
@@ -14,6 +14,7 @@ export const LINKS = {
   charityReports: "/charity/feedback",
   adminCases: "/admin/cases",
   charityProfile: "/charity/profile",
+  adminCharities: "/admin/users?role=charity",
   adminPickups: "/admin/pickups",
   adminVerifications: "/admin/verifications",
 } as const;
@@ -35,7 +36,7 @@ type Update = { subject: string; message: string; link: string | null };
 /** Email a user the same update that went to their inbox. Never throws. */
 export async function emailUser(userId: number, { subject, message, link }: Update) {
   try {
-    const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
+    const [user] = await db.select({ email: users.email }).from(users).where(and(eq(users.id, userId), isNull(users.deletedAt)));
     if (user) await sendEmail({ to: user.email, ...emails.update(subject, message, link) });
   } catch (err) {
     console.error("Email failed:", subject, err);

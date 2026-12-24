@@ -70,7 +70,7 @@ export default async function DonorDashboard() {
                     <th>Charity</th>
                     <th>Food Item</th>
                     <th>Still Needed</th>
-                    <th>Pickup Location</th>
+                    <th>Deliver To</th>
                     <th>Date Posted</th>
                     <th>Notes</th>
                     <th>Action</th>

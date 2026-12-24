@@ -27,7 +27,7 @@ export function NeedCards({ needs }: { needs: Need[] }) {
               {need.remaining < need.quantity ? ` of ${formatQuantity(need.quantity, need.unit)}` : ""}
             </p>
             <p className="muted">
-              Pickup Location: <strong>{withArea(need.pickupLocation, need.area)}</strong>
+              Deliver To: <strong>{withArea(need.pickupLocation, need.area)}</strong>
             </p>
             {need.notes ? <p className="muted">Notes: {need.notes}</p> : null}
             <div className="card-foot">

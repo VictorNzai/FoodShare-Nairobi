@@ -4,16 +4,20 @@ import Link from "next/link";
 import { useState } from "react";
 import { postFoodNeed } from "@/app/actions/charity";
 import { AreaField } from "@/components/ui/area";
+import { Combobox } from "@/components/ui/combobox";
 import { PillSubmit, useSubmit } from "@/components/ui/form";
 import { FOODS } from "@/lib/foods";
+import { NEED_UNITS } from "@/lib/validation";
 
 const ALL_FOODS = [...new Set(Object.values(FOODS).flat())].sort();
 
 export function NeedForm({ area }: { area: string }) {
   const [posted, setPosted] = useState(false);
+  const [food, setFood] = useState("");
   const { pending, onSubmit } = useSubmit(postFoodNeed, {
     onSuccess: (_, form) => {
       form.reset();
+      setFood("");
       setPosted(true);
     },
   });
@@ -39,12 +43,7 @@ export function NeedForm({ area }: { area: string }) {
     <form className="panel card" onSubmit={onSubmit}>
       <div className="field">
         <label htmlFor="foodItem">Food Item</label>
-        <input type="text" id="foodItem" name="foodItem" list="need-foods" className="input" required maxLength={200} autoComplete="off" placeholder="Search, e.g. Maize flour, or type your own" />
-        <datalist id="need-foods">
-          {ALL_FOODS.map((f) => (
-            <option key={f} value={f} />
-          ))}
-        </datalist>
+        <Combobox id="foodItem" name="foodItem" options={ALL_FOODS} maxLength={200} placeholder="Search, e.g. Maize flour, or type your own" value={food} onChange={setFood} />
       </div>
       <div className="field-row">
         <div className="field">
@@ -54,14 +53,17 @@ export function NeedForm({ area }: { area: string }) {
         <div className="field">
           <label htmlFor="unit">Unit</label>
           <select id="unit" name="unit" className="input" required>
-            <option value="kg">kg</option>
-            <option value="l">litre(s)</option>
+            {NEED_UNITS.map((u) => (
+              <option key={u} value={u}>
+                {u === "l" ? "liters" : u}
+              </option>
+            ))}
           </select>
         </div>
       </div>
       <div className="field-row">
         <div className="field">
-          <label htmlFor="pickupLocation">Pickup Location</label>
+          <label htmlFor="pickupLocation">Delivery Address</label>
           <input type="text" id="pickupLocation" name="pickupLocation" className="input" required maxLength={200} />
         </div>
         <AreaField id="need-area" defaultValue={area} />

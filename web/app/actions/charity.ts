@@ -12,6 +12,7 @@ import { safeEqual, sixDigitCode } from "@/lib/crypto";
 import { formatQuantity } from "@/lib/format";
 import { emails, trySendEmail } from "@/lib/mailer";
 import { alertUser, LINKS, notifyAdmins } from "@/lib/notify";
+import { announceOffer } from "@/lib/offers";
 import { withinLimit } from "@/lib/rate-limit";
 import { requireRole } from "@/lib/session";
 import { checkDocument, putObject } from "@/lib/storage";
@@ -123,13 +124,18 @@ export async function acceptOffer(data: FormData): Promise<ActionResult> {
   if (!charity.charityVerifiedAt) return fail("Your charity must be verified before it can collect food.");
   const parsed = acceptOfferSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return fail(firstError(parsed.error));
+  // Each claim and cancellation tells other people, so it cannot be repeated without end
+  if (!(await withinLimit(`accept:${charity.id}`, 30, 3600))) return fail(TOO_MANY);
   const available = and(
     eq(donorOffers.id, parsed.data.offerId),
     eq(donorOffers.status, "Pending"),
     or(eq(donorOffers.charityId, charity.id), and(eq(donorOffers.open, true), isNull(donorOffers.charityId))),
   );
   const [found] = await db.select({ expiry: donorOffers.expiry }).from(donorOffers).where(available);
-  if (!found) return fail("This offer is no longer available.");
+  if (!found) {
+    refresh(); // the list they clicked in is out of date
+    return fail("This offer is no longer available.");
+  }
   if (found.expiry < todayNairobi()) return fail("This food has expired.");
   const pickupAt = checkPickupTime(parsed.data.pickupAt, found.expiry);
   if (typeof pickupAt === "string") return fail(pickupAt);
@@ -137,10 +143,13 @@ export async function acceptOffer(data: FormData): Promise<ActionResult> {
   // The conditions are checked again here, so of two charities claiming at once only one succeeds
   const [offer] = await db
     .update(donorOffers)
-    .set({ status: "Scheduled", charityId: charity.id, pickupAt, pickupCode: sixDigitCode(), pickupCodeAttempts: 0, reminderSentAt: null })
+    .set({ status: "Scheduled", charityId: charity.id, pickupAt, pickupCode: sixDigitCode(), pickupCodeAttempts: 0, reminderSentAt: null, overdueNotifiedAt: null })
     .where(available)
     .returning({ donorId: donorOffers.donorId, foodType: donorOffers.foodType });
-  if (!offer) return fail("Another charity has just claimed this donation.");
+  if (!offer) {
+    refresh();
+    return fail("Another charity has just claimed this donation.");
+  }
 
   await alertUser(offer.donorId, {
     subject: "Your food will be collected",
@@ -160,7 +169,7 @@ export async function reschedulePickup(data: FormData): Promise<ActionResult> {
   if (!found) return fail("This offer is not waiting for a pickup.");
   const pickupAt = checkPickupTime(parsed.data.pickupAt, found.expiry);
   if (typeof pickupAt === "string") return fail(pickupAt);
-  const [offer] = await db.update(donorOffers).set({ pickupAt, reminderSentAt: null }).where(mine).returning({ donorId: donorOffers.donorId, foodType: donorOffers.foodType });
+  const [offer] = await db.update(donorOffers).set({ pickupAt, reminderSentAt: null, overdueNotifiedAt: null }).where(mine).returning({ donorId: donorOffers.donorId, foodType: donorOffers.foodType });
   if (!offer) return fail("This offer is not waiting for a pickup.");
   await alertUser(offer.donorId, { subject: "Pickup time changed", message: `${charity.name} moved the pickup of your ${offer.foodType} to ${formatNairobi(pickupAt)}. Your pickup code stays the same.`, link: LINKS.donorDonations });
   refresh();
@@ -171,17 +180,24 @@ export async function reschedulePickup(data: FormData): Promise<ActionResult> {
 export async function cancelPickup(id: number): Promise<ActionResult> {
   const charity = await requireRole("charity");
   const mine = and(eq(donorOffers.id, idSchema.parse(id)), eq(donorOffers.charityId, charity.id), eq(donorOffers.status, "Scheduled"));
-  const [offer] = await db.select({ open: donorOffers.open }).from(donorOffers).where(mine);
+  const [offer] = await db.select({ open: donorOffers.open, expiry: donorOffers.expiry }).from(donorOffers).where(mine);
+  const expired = offer && offer.expiry < todayNairobi();
   const [cancelled] = offer
     ? await db
         .update(donorOffers)
-        .set(offer.open ? UNCLAIMED : { status: "Cancelled", pickupCode: null })
+        .set(expired ? { status: "Expired", pickupCode: null } : offer.open ? UNCLAIMED : { status: "Cancelled", pickupCode: null })
         .where(mine)
-        .returning({ donorId: donorOffers.donorId, foodType: donorOffers.foodType })
+        .returning()
     : [];
   if (!cancelled) return fail("This offer is not waiting for a pickup.");
-  const next = offer.open ? "It is open to other charities again." : "You can offer it to every charity from the donation's details.";
+  const next = expired ? "The food has now expired." : offer.open ? "It is open to other charities again." : "You can offer it to every charity from the donation's details.";
   await alertUser(cancelled.donorId, { subject: "Pickup cancelled", message: `${charity.name} cannot collect your ${cancelled.foodType}. ${next}`, link: LINKS.donorDonations });
+  if (offer.open && !expired) {
+    after(async () => {
+      const [donor] = await db.select({ name: users.name }).from(users).where(eq(users.id, cancelled.donorId));
+      if (donor) await announceOffer(donor.name, cancelled, charity.id);
+    });
+  }
   refresh();
   return ok("Pickup cancelled. The donor has been told.");
 }
@@ -247,11 +263,13 @@ export async function updateCharityProfile(data: FormData): Promise<ActionResult
   const charity = await requireRole("charity");
   const parsed = charityProfileSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return fail(firstError(parsed.error));
-  const { name, ...profile } = parsed.data;
+  const { name, phone, ...profile } = parsed.data;
   await db.transaction(async (tx) => {
-    await tx.update(users).set({ name }).where(eq(users.id, charity.id));
+    await tx.update(users).set({ name, phone }).where(eq(users.id, charity.id));
     await tx.update(charityProfiles).set(profile).where(eq(charityProfiles.userId, charity.id));
   });
+  // Donors trust the verified name, so an admin should see when it changes
+  if (charity.charityVerifiedAt && name !== charity.name) await notifyAdmins(`Verified charity "${charity.name}" is now called "${name}".`, LINKS.adminCharities);
   refresh();
   return ok("Profile updated!");
 }

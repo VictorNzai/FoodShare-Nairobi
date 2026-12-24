@@ -104,3 +104,9 @@ export function donorImpact(activity: DonorActivity[], pledges: DonorPledge[]) {
     peopleFed: pickups.reduce((sum, p) => sum + (p.peopleFed ?? 0), 0),
   };
 }
+
+/** The address and area of the donor's newest offer, to fill in the next one */
+export async function lastPickup(donorId: number) {
+  const [last] = await db.select({ address: donorOffers.pickupAddress, area: donorOffers.area }).from(donorOffers).where(eq(donorOffers.donorId, donorId)).orderBy(desc(donorOffers.id)).limit(1);
+  return { address: last?.address ?? "", area: last?.area ?? "" };
+}

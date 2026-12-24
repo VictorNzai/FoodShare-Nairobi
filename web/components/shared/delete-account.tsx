@@ -5,7 +5,7 @@ import { deleteOwnAccount } from "@/app/actions/shared";
 import { Modal } from "@/components/ui/dialogs";
 import { useSubmit } from "@/components/ui/form";
 
-/** "Delete Account": asks for the password, then removes the account and everything it owns */
+/** "Delete Account": asks for the password, then removes the account */
 export function DeleteAccountButton() {
   const [open, setOpen] = useState(false);
   const { pending, onSubmit } = useSubmit(deleteOwnAccount);
@@ -16,7 +16,7 @@ export function DeleteAccountButton() {
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Delete Account">
         <form method="post" onSubmit={onSubmit}>
-          <p style={{ marginBottom: "1rem" }}>This removes your account and all of its offers, donations and reports. It cannot be undone.</p>
+          <p style={{ marginBottom: "1rem" }}>This deletes your account and personal details, and cancels your open donations, pledges and pickups. Completed donations stay in the records without your name. It cannot be undone.</p>
           <div className="field">
             <label htmlFor="delete-password">Enter your password to confirm</label>
             <input type="password" id="delete-password" name="password" className="input" autoComplete="current-password" required />

@@ -1,11 +1,11 @@
 "use server";
 
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
-import { releaseCommitments } from "@/db/queries/needs";
 import { auditLog, cases, charityProfiles, charityVerifications, donorOffers, users } from "@/db/schema";
+import { deleteAccount, releaseCommitments, removeDocuments, sendAlerts } from "@/lib/accounts";
 import { fail, ok, type ActionResult } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
 import { emails, trySendEmail } from "@/lib/mailer";
@@ -67,7 +67,7 @@ export async function reviewVerification(id: number, decision: "approved" | "rej
 // ---- Users ----
 
 async function targetUser(id: number) {
-  const [user] = await db.select().from(users).where(eq(users.id, idSchema.parse(id)));
+  const [user] = await db.select().from(users).where(and(eq(users.id, idSchema.parse(id)), isNull(users.deletedAt)));
   return user ?? null;
 }
 
@@ -77,12 +77,21 @@ export async function setUserStatus(id: number, status: "active" | "banned"): Pr
   const user = await targetUser(id);
   if (!user) return fail("User not found.");
   if (user.id === admin.id) return fail("You cannot ban yourself.");
-  await db.transaction(async (tx) => {
+  if (user.status === next) return fail(next === "banned" ? "This user is already banned." : "This user is not banned.");
+  const alerts = await db.transaction(async (tx) => {
     await tx.update(users).set({ status: next }).where(eq(users.id, user.id));
     await audit(tx, admin.id, next === "banned" ? "user.ban" : "user.unban", user.id);
+    return next === "banned" ? releaseCommitments(tx, user) : [];
   });
   // A ban takes effect at once: every session of that account ends
   if (next === "banned") await destroyAllSessions(user.id);
+  await sendAlerts(alerts);
+  await alertUser(user.id, {
+    ...(next === "banned"
+      ? { subject: "Your account was banned", message: user.role === "admin" ? "Your admin account was banned. Contact another admin if this is a mistake." : `Your ${user.role} account was banned and your open donations, pledges and pickups were cancelled. If this is a mistake, log in to appeal.` }
+      : { subject: "Your account is active again", message: `Your ${user.role} account is active again. You can log in as before.` }),
+    link: null,
+  });
   refresh();
   return ok(next === "banned" ? "User banned." : "User unbanned.");
 }
@@ -128,12 +137,13 @@ export async function deleteUser(id: number): Promise<ActionResult> {
     const [{ admins }] = await db.select({ admins: count() }).from(users).where(and(eq(users.role, "admin"), eq(users.status, "active")));
     if (admins <= 1) return fail("The last admin cannot be removed.");
   }
-  await db.transaction(async (tx) => {
+  const { alerts, documents } = await db.transaction(async (tx) => {
     // Logged first: the target id stays in the log after the user is gone
-    await audit(tx, admin.id, user.role === "admin" ? "admin.demote" : "user.delete", user.id, { role: user.role, email: user.email });
-    await releaseCommitments(tx, user.id);
-    await tx.delete(users).where(eq(users.id, user.id));
+    await audit(tx, admin.id, user.role === "admin" ? "admin.demote" : "user.delete", user.id, { role: user.role });
+    return deleteAccount(tx, user);
   });
+  await sendAlerts(alerts);
+  removeDocuments(documents);
   refresh();
   return ok(user.role === "admin" ? "Admin demoted/removed." : "User deleted.");
 }

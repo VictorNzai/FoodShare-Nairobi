@@ -11,7 +11,10 @@ import { PickupTimeModal } from "./accept-modal";
 /** Donations offered to every charity. The first to claim one collects it. */
 export function OpenDonations({ donations, verified, today }: { donations: OpenDonation[]; verified: boolean; today: string }) {
   const [area, setArea] = useState("");
-  const [claiming, setClaiming] = useState<OpenDonation | null>(null);
+  // Looked up in the live list, so the dialog closes in the same moment a claimed
+  // donation leaves it. Closing it any earlier would leave the claimed card clickable.
+  const [claimingId, setClaimingId] = useState<number | null>(null);
+  const claiming = donations.find((d) => d.id === claimingId) ?? null;
   return (
     <section>
       <h2 className="card-title" style={{ marginBottom: "0.75rem" }}>
@@ -36,7 +39,7 @@ export function OpenDonations({ donations, verified, today }: { donations: OpenD
               {d.notes ? <p className="muted">Notes: {d.notes}</p> : null}
               <div className="card-foot">
                 {verified ? (
-                  <button type="button" className="btn btn--solid" onClick={() => setClaiming(d)}>
+                  <button type="button" className="btn btn--solid" onClick={() => setClaimingId(d.id)}>
                     Claim
                   </button>
                 ) : (
@@ -51,7 +54,7 @@ export function OpenDonations({ donations, verified, today }: { donations: OpenD
       ) : (
         <p className="muted">No open donations right now. You will be notified when a donor posts one.</p>
       )}
-      <PickupTimeModal offer={claiming} mode="accept" today={today} onClose={() => setClaiming(null)} />
+      <PickupTimeModal offer={claiming} mode="accept" today={today} onClose={() => setClaimingId(null)} onDone={() => {}} />
     </section>
   );
 }

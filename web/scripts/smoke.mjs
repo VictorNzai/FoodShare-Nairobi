@@ -103,6 +103,8 @@ const html = p.html.replaceAll('\\"', '"');
 const scheduled = /"id":(\d+),"donorName":"Amina Hassan","donorPhone":"[^"]*","foodType":"Vegetables"/.exec(html)?.[1];
 const pending = /"id":(\d+),"donorName":"Java Corner Cafe","donorPhone":null/.exec(html)?.[1];
 check("charity sees offers; donor phone hidden until accepted", scheduled && pending, `${scheduled} ${pending}`);
+for (const code of ["", "", "", "", "", "12"]) r = await kitchen.act("confirmPickup", { offerId: scheduled, code, peopleFed: "" }, "/charity/offers");
+check("a blank or short code is refused without using up a try", r.result?.ok === false && r.text.includes("6-digit"), r.text.slice(0, 200));
 for (let i = 0; i < 2; i++) await kitchen.act("confirmPickup", { offerId: scheduled, code: "000000", peopleFed: "" }, "/charity/offers");
 r = await kitchen.act("confirmPickup", { offerId: scheduled, code: "482913", peopleFed: "45" }, "/charity/offers");
 check("pickup confirmed with the right code after wrong tries", r.result?.ok === true, r.text.slice(0, 300));
@@ -133,7 +135,7 @@ check("charity cancels a pickup", r.result?.ok === true, r.text.slice(0, 200));
 check("a cancelled claim opens the donation again", plain((await page(hope, "/charity/offers")).html).includes("Smoke carrots"));
 // Wrong codes lock the pickup; an admin settles it
 await kitchen.act("acceptOffer", { offerId: carrots, pickupAt: "2998-01-01T10:00" }, "/charity/offers");
-const guesses = await Promise.all(Array.from({ length: 8 }, () => kitchen.act("confirmPickup", { offerId: carrots, code: "x" }, "/charity/offers")));
+const guesses = await Promise.all(Array.from({ length: 8 }, () => kitchen.act("confirmPickup", { offerId: carrots, code: "000001" }, "/charity/offers")));
 check("wrong pickup codes are refused and lock the pickup", guesses.every((g) => g.result?.ok === false) && guesses.some((g) => g.text.includes("Too many")), guesses[0].text.slice(0, 200));
 
 // Direct offers: withdraw, and re-offer to everyone after a no
@@ -146,6 +148,12 @@ r = await amina.act("openToAll", [Number(mangoes)], "/donor/donations");
 check("a denied offer can go to every charity", r.result?.ok === true, r.text.slice(0, 200));
 r = await amina.act("withdrawOffer", [Number(mangoes)], "/donor/donations");
 check("donor withdraws an offer", r.result?.ok === true, r.text.slice(0, 200));
+r = await amina.act("createOffer", { charityId: hopeId, foodType: "Fruits", description: "Unanswered pears", quantity: "3", unit: "other", expiry: "2999-01-01", pickupAddress: "Westlands", area: "Westlands", notes: "" }, "/donor/charities");
+const pears = /"id":(\d+),"open":false,[^}]*?"description":"Unanswered pears"/.exec(plain((await page(amina, "/donor/donations")).html))?.[1];
+r = await amina.act("openToAll", [Number(pears)], "/donor/donations");
+check("an unanswered direct offer can go to every charity", pears && r.result?.ok === true, `${pears} ${r.text.slice(0, 200)}`);
+check("another charity can now see it", plain((await page(kitchen, "/charity/offers")).html).includes("Unanswered pears"));
+await amina.act("withdrawOffer", [Number(pears)], "/donor/donations");
 const planId = /"id":(\d+),"charityName":null,"foodType":"Vegetables","description":"Smoke carrots"/.exec(mine)?.[1];
 r = await amina.act("stopRecurring", [Number(planId)], "/donor/donations");
 check("donor stops a repeat donation", planId && r.result?.ok === true, `${planId} ${r.text.slice(0, 200)}`);
@@ -204,6 +212,17 @@ check("admin approves a charity", r.result?.ok === true, r.text.slice(0, 300));
 r = await newdawn.act("postFoodNeed", { foodItem: "Rice", quantity: "5", unit: "kg", pickupLocation: "Kasarani", area: "Kasarani" }, "/charity/post-need");
 check("approved charity can now post needs", r.result?.ok === true, r.text.slice(0, 200));
 
+// Banning a charity that has claimed food
+const bananas = /"id":(\d+),"donorName":"Amina Hassan","foodType":"Fruits","description":"Bananas and oranges"/.exec(plain((await page(newdawn, "/charity/offers")).html))?.[1];
+r = await newdawn.act("acceptOffer", { offerId: bananas, pickupAt: `${new Date(Date.now() + 97_200_000).toISOString().slice(0, 10)}T10:00` }, "/charity/offers");
+check("approved charity claims an open donation", bananas && r.result?.ok === true, `${bananas} ${r.text.slice(0, 200)}`);
+check("a claimed donation is gone for the others", !plain((await page(hope, "/charity/offers")).html).includes("Bananas and oranges"));
+const newdawnId = /"id":(\d+),"name":"New Dawn/.exec(plain((await page(admin, "/admin/users?role=charity")).html))?.[1];
+r = await admin.act("setUserStatus", [Number(newdawnId), "banned"], "/admin/users");
+check("admin bans a charity", newdawnId && r.result?.ok === true, r.text.slice(0, 200));
+check("food it had claimed is open to others again", plain((await page(hope, "/charity/offers")).html).includes("Bananas and oranges"));
+check("the donor is told", (await page(amina, "/donor")).html.includes("can no longer collect your Fruits"));
+
 r = await admin.act("reviewVerification", [999999, "rejected"], "/admin/verifications");
 check("rejecting needs a reason", r.result?.ok === false && r.text.includes("Reason"), r.text.slice(0, 200));
 
@@ -211,6 +230,9 @@ const users = (await page(admin, "/admin/users?role=donor")).html.replaceAll('\\
 const brianId = /"id":(\d+),"name":"Brian Otieno"/.exec(users)?.[1];
 r = await admin.act("setUserStatus", [Number(brianId), "banned"], "/admin/users");
 check("admin bans a donor", r.result?.ok === true, r.text.slice(0, 200));
+// The seeded pledged need (Kibera kitchen's cooking oil) is need #2 after a reset
+const pledgedLink = 'href="/donor/requests/2"';
+check("a banned donor's undelivered pledge is open again", (await page(amina, "/donor/requests")).html.includes(pledgedLink));
 p = await page(brian, "/donor");
 check("banned donor's session ends at once", p.status === 307 || p.status === 302, p.status);
 r = await brian.act("login", { role: "donor", email: "brian@foodshare.test", password }, "/login");
@@ -255,10 +277,10 @@ const download = signed ? new Uint8Array(await (await fetch(signed)).arrayBuffer
 check("signed link returns the same bytes", download.length === pdf.length && download.every((b, i) => b === pdf[i]), download.length);
 
 // ---- Deleting accounts ----
-const pledgeCheck = await page(amina, "/donor/requests");
-// The seeded pledged need (Kibera kitchen's cooking oil) is need #2 after a reset
-const pledgedLink = 'href="/donor/requests/2"';
-check("seeded pledged need is not open before", !pledgeCheck.html.includes(pledgedLink));
+await brian.act("login", { role: "donor", email: "brian@foodshare.test", password }, "/login");
+r = await brian.act("pledgeToNeed", { ...rest("20"), needId: "2" }, "/donor/requests/2");
+check("an unbanned donor can pledge again", r.result?.ok === true, r.text.slice(0, 200));
+check("a fully pledged need is not open", !(await page(amina, "/donor/requests")).html.includes(pledgedLink));
 const donorsHtml = (await page(admin, "/admin/users?role=donor")).html.replaceAll('\\"', '"');
 const brianDonorId = /"id":(\d+),"name":"Brian Otieno"/.exec(donorsHtml)?.[1];
 const cafeId = /"id":(\d+),"name":"Java Corner Cafe"/.exec(donorsHtml)?.[1];
@@ -270,12 +292,42 @@ check("their pledged need is open again", (await page(amina, "/donor/requests"))
 const temp = client();
 await temp.act("signupDonor", { fullname: "Temp Donor", email: `temp${stamp}@foodshare.test`, phone: "0700 000000", password: "smoke-test-pass", confirmPassword: "smoke-test-pass" }, "/signup");
 await temp.act("login", { role: "donor", email: `temp${stamp}@foodshare.test`, password: "smoke-test-pass" }, "/login");
+const elsewhere = client();
+await elsewhere.act("login", { role: "donor", email: `temp${stamp}@foodshare.test`, password: "smoke-test-pass" }, "/login");
+r = await temp.act("changePassword", { currentPassword: "wrong", password: "smoke-test-new", confirmPassword: "smoke-test-new" }, "/donor/account");
+check("changing the password needs the current one", r.result?.ok === false, r.text.slice(0, 200));
+r = await temp.act("changePassword", { currentPassword: "smoke-test-pass", password: "smoke-test-new", confirmPassword: "smoke-test-new" }, "/donor/account");
+check("donor changes their password", r.result?.ok === true, r.text.slice(0, 200));
+check("this device stays signed in, others do not", (await page(temp, "/donor")).status === 200 && (await page(elsewhere, "/donor")).status === 307);
 r = await temp.act("deleteOwnAccount", { password: "wrong" }, "/donor/account");
 check("account deletion needs the password", r.result?.ok === false, r.text.slice(0, 200));
-r = await temp.act("deleteOwnAccount", { password: "smoke-test-pass" }, "/donor/account");
+r = await temp.act("deleteOwnAccount", { password: "smoke-test-new" }, "/donor/account");
 check("donor deletes own account", r.redirect !== null && r.redirect !== undefined, `${r.status} ${r.text.slice(0, 200)}`);
-r = await temp.act("login", { role: "donor", email: `temp${stamp}@foodshare.test`, password: "smoke-test-pass" }, "/login");
+r = await temp.act("login", { role: "donor", email: `temp${stamp}@foodshare.test`, password: "smoke-test-new" }, "/login");
 check("deleted account cannot log in", r.result?.ok === false);
+
+// A charity with completed pickups leaves: donors keep their history
+await amina.act("createOffer", { charityId: /"id":(\d+),"name":"Kibera Community/.exec(plain((await page(amina, "/donor/charities")).html))?.[1], foodType: "Dairy", description: "Stranded yoghurt", quantity: "4", unit: "kg", expiry: "2999-01-01", pickupAddress: "Westlands", area: "Westlands", notes: "" }, "/donor/charities");
+const before = plain((await page(amina, "/donor/certificate")).html);
+r = await kitchen.act("deleteOwnAccount", { password }, "/charity/profile");
+check("a charity with completed pickups deletes its account", Boolean(r.redirect), `${r.status} ${r.text.slice(0, 200)}`);
+const after = plain((await page(amina, "/donor/certificate")).html);
+check("the donor's certificate keeps those donations, without the name", before.includes("Kibera Community Kitchen") && after.includes("Deleted charity") && !after.includes("Kibera Community Kitchen"));
+check("the donor's live offer to it is cancelled, not deleted", /"description":"Stranded yoghurt"[^}]*?"status":"Cancelled"/.test(plain((await page(amina, "/donor/donations")).html)));
+r = await kitchen.act("login", { role: "charity", email: "kitchen@foodshare.test", password }, "/login");
+check("the deleted charity cannot log in", r.result?.ok === false, r.text.slice(0, 200));
+check("the deleted charity is not listed for admins", !(await page(admin, "/admin/users?role=charity")).html.includes("Deleted charity"));
+
+const resets = [];
+for (const email of ["amina@foodshare.test", `nobody${stamp}@foodshare.test`]) resets.push((await client().act("requestPasswordReset", { role: "donor", email }, "/forgot-password")).result);
+check("password reset answers the same for known and unknown emails", resets[0] && JSON.stringify(resets[0]) === JSON.stringify(resets[1]), JSON.stringify(resets));
+r = await admin.act("replaceAccessKey", { currentPassword: password }, "/admin/account");
+const newKey = /"accessKey":"([^"]+)"/.exec(r.text)?.[1];
+check("admin gets a new access key", Boolean(newKey), r.text.slice(0, 200));
+r = await client().act("login", { role: "admin", email: "admin@foodshare.test", password, accessKey }, "/login");
+check("the old access key stops working", r.result?.ok === false, r.text.slice(0, 200));
+r = await client().act("login", { role: "admin", email: "admin@foodshare.test", password, accessKey: newKey }, "/login");
+check("the new access key works", r.redirect?.includes("/admin"), r.text.slice(0, 200));
 
 r = await amina.act("logout", [], "/donor");
 p = await page(amina, "/donor");

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DeleteAccountButton } from "@/components/shared/delete-account";
+import { ChangePasswordButton } from "@/components/shared/password-forms";
 import { StatusBadge } from "@/components/ui/status";
 import { initials } from "@/lib/format";
 import { requireRole } from "@/lib/session";
@@ -36,6 +37,7 @@ export default async function DonorAccountPage() {
           {donor.emailVerifiedAt ? null : <VerifyEmail />}
           <div className="card-foot" style={{ justifyContent: "flex-start" }}>
             <EditProfile name={donor.name} email={donor.email} phone={donor.phone ?? ""} />
+            <ChangePasswordButton />
             <DeleteAccountButton />
           </div>
         </div>

@@ -3,26 +3,23 @@
 import { useState } from "react";
 import { createOffer } from "@/app/actions/donor";
 import { AreaFilter, inArea } from "@/components/ui/area";
-import { FoodFields } from "@/components/donor/food-fields";
+import { FoodFields, type LastPickup } from "@/components/donor/food-fields";
 import { Modal } from "@/components/ui/dialogs";
 import { useSubmit } from "@/components/ui/form";
 
 type Charity = { id: number; name: string; email: string; phone: string | null; reg: string; address: string | null; area: string | null; institutionType: string };
 
-export function CharityCards({ charities, today }: { charities: Charity[]; today: string }) {
+export function CharityCards({ charities, today, last }: { charities: Charity[]; today: string; last: LastPickup }) {
   const [selected, setSelected] = useState<Charity | null>(null);
   const [area, setArea] = useState("");
   const [offering, setOffering] = useState(false);
   const [error, setError] = useState("");
-  // Remount the form after an offer so every field, the date picker too, starts empty
-  const [round, setRound] = useState(0);
   const closeOffer = () => {
     setOffering(false);
     setSelected(null);
   };
   const { pending, onSubmit } = useSubmit(createOffer, {
     onSuccess: () => {
-      setRound((r) => r + 1);
       closeOffer();
     },
     onError: setError,
@@ -85,12 +82,12 @@ export function CharityCards({ charities, today }: { charities: Charity[]; today
         title="Offer Food to Charity"
         className="dialog dialog--form"
       >
-        <form key={round} onSubmit={onSubmit}>
+        <form onSubmit={onSubmit}>
           <input type="hidden" name="charityId" value={selected?.id ?? ""} />
           <p className="muted" style={{ marginBottom: "1rem" }}>
             Charity: <strong>{selected?.name}</strong>
           </p>
-          <FoodFields prefix="offer" today={today} />
+          <FoodFields prefix="offer" today={today} last={last} />
           <div className={`alert${error ? " alert--error" : ""}`} role="alert">
             {error}
           </div>

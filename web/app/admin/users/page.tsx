@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { charityProfiles, users } from "@/db/schema";
 import { requireRole } from "@/lib/session";
@@ -29,7 +29,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     })
     .from(users)
     .leftJoin(charityProfiles, eq(charityProfiles.userId, users.id))
-    .where(eq(users.role, role))
+    .where(and(eq(users.role, role), isNull(users.deletedAt)))
     .orderBy(asc(users.id));
 
   return (

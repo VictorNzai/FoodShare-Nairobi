@@ -29,7 +29,7 @@ export function PledgesTable({ rows }: { rows: DonorPledge[] }) {
               <th>Charity</th>
               <th>Food</th>
               <th>Deliver To</th>
-              <th>Pickup Date</th>
+              <th>Delivery Date</th>
               <th>Status</th>
               <th>Action</th>
             </tr>

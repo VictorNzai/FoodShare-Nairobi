@@ -20,12 +20,12 @@ export async function dashboardStats() {
   return { ...stats, food };
 }
 
-/** Donations offered each month, for the last 12 months (Nairobi time) */
+/** Donations offered each month, this month and the 11 before it (Nairobi time). Whole months, or the chart starts with a false dip. */
 export function monthlyDonations() {
   return rows<{ month: string; count: number }>(sql`
     SELECT to_char(created_at AT TIME ZONE 'Africa/Nairobi', 'YYYY-MM') AS month, count(*)::int AS count
     FROM donor_offers
-    WHERE created_at >= now() - interval '12 months'
+    WHERE created_at >= (date_trunc('month', now() AT TIME ZONE 'Africa/Nairobi') - interval '11 months') AT TIME ZONE 'Africa/Nairobi'
     GROUP BY 1 ORDER BY 1`);
 }
 

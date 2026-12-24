@@ -102,6 +102,8 @@ export function DialogHost() {
  * A <dialog> opened and closed by the `open` prop. onClose is called only when
  * the person closes it (Escape); the browser also fires "close" when the prop
  * changes, and passing that on would cancel a switch from one dialog to the next.
+ * The content exists only while open, so a form never shows what was typed for
+ * the last thing (such as another offer's pickup code).
  */
 export function Modal({
   open: isOpen,
@@ -126,7 +128,7 @@ export function Modal({
   return (
     <dialog className={className} ref={ref} onClose={() => isOpen && onClose()} aria-label={typeof title === "string" ? title : undefined}>
       <h2 className="dialog-title">{title}</h2>
-      {children}
+      {isOpen ? children : null}
     </dialog>
   );
 }

@@ -63,6 +63,9 @@ export const users = pgTable(
     accessKeyHash: text("access_key_hash"),
     status: accountStatus("status").notNull().default("active"),
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    // Set when an account with completed donations is deleted: its personal details
+    // are erased, but the row stays so the other side keeps its history
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -168,6 +171,8 @@ export const donorOffers = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     expiryNotifiedAt: timestamp("expiry_notified_at", { withTimezone: true }),
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    // Both sides were asked what happened to a pickup whose day passed
+    overdueNotifiedAt: timestamp("overdue_notified_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -267,6 +272,8 @@ export const foodNeedPledges = pgTable(
     pickupDate: date("pickup_date").notNull(),
     contactPhone: text("contact_phone").notNull(),
     notes: text("notes"),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    overdueNotifiedAt: timestamp("overdue_notified_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

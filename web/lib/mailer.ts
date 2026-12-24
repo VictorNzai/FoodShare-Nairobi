@@ -7,6 +7,9 @@ const user = process.env.EMAIL_USER;
 const pass = process.env.EMAIL_PASSWORD;
 const transport = user && pass ? nodemailer.createTransport({ service: "gmail", auth: { user, pass } }) : null;
 
+/** False only on a live site without credentials; local development prints emails instead */
+export const canSendEmail = () => transport !== null || process.env.NODE_ENV !== "production";
+
 /** The site's address, for links in emails */
 export function appUrl() {
   // Never build links from the Host header: it can be forged to send reset
@@ -124,11 +127,11 @@ export const emails = {
       heading: "Your food need has been submitted",
       body:
         p(`Dear <b>${escapeHtml(name)}</b>,`) +
-        `<p style="margin:0;">Your food need has been submitted successfully. We will notify you when a donor has fulfilled your request.</p>` +
+        `<p style="margin:0;">Your food need has been submitted successfully. We will tell you when a donor pledges to bring some of it.</p>` +
         emailDetails([
           ["Food Item", need.foodItem],
           ["Quantity", need.quantity],
-          ["Pickup Location", need.pickupLocation],
+          ["Deliver To", need.pickupLocation],
           ["Date Submitted", need.date],
           ...(need.notes ? ([["Notes", need.notes]] as Array<[string, string]>) : []),
         ]) +
@@ -144,8 +147,8 @@ export const emails = {
         `<p style="margin:0;">Good news! A donor has pledged to fulfill your food request. Here are the details:</p>` +
         emailDetails([
           ["Quantity", pledge.quantity],
-          ["Pickup Location", pledge.pickupLocation],
-          ["Date of Pickup", pledge.pickupDate],
+          ["Coming From", pledge.pickupLocation],
+          ["Delivery Date", pledge.pickupDate],
           ["Contact Phone", pledge.contactPhone],
           ["Additional Notes", pledge.notes || "None"],
         ]) +

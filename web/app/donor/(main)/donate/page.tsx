@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { lastPickup } from "@/db/queries/donor";
 import { requireRole } from "@/lib/session";
 import { todayNairobi } from "@/lib/time";
 import { DonationForm } from "./donation-form";
@@ -7,7 +8,7 @@ import { DonationForm } from "./donation-form";
 export const metadata: Metadata = { title: "Make a Donation" };
 
 export default async function MakeDonationPage() {
-  await requireRole("donor");
+  const donor = await requireRole("donor");
   return (
     <>
       <div className="page-head">
@@ -23,7 +24,7 @@ export default async function MakeDonationPage() {
         </div>
       </div>
       <div className="narrow">
-        <DonationForm today={todayNairobi()} />
+        <DonationForm today={todayNairobi()} last={await lastPickup(donor.id)} />
         <p style={{ marginTop: "1.5rem" }}>
           <Link className="link" href="/donor">
             &larr; Back to Dashboard

@@ -5,7 +5,7 @@ import { notifications } from "@/db/schema";
 import type { CurrentUser } from "@/lib/session";
 import { Logo } from "@/components/ui/icon";
 import { initials } from "@/lib/format";
-import { ShellNav, MenuButton, Overlay, InboxButton, LogoutButton, type NavItem } from "./shell-client";
+import { AutoRefresh, ShellNav, MenuButton, Overlay, InboxButton, LogoutButton, type NavItem } from "./shell-client";
 
 const NAV: Record<CurrentUser["role"], { label: string; items: NavItem[] }> = {
   donor: {
@@ -39,6 +39,7 @@ const NAV: Record<CurrentUser["role"], { label: string; items: NavItem[] }> = {
       { href: "/admin/reports", label: "Reports", icon: "report" },
       { href: "/admin/cases", label: "Complaints & Appeals", icon: "flag" },
       { href: "/admin/pickups", label: "Pickups & Impact", icon: "clock" },
+      { href: "/admin/account", label: "Account", icon: "user" },
     ],
   },
 };
@@ -67,6 +68,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
         <span className="app-logo">FoodShare Nairobi</span>
       </div>
       <Overlay />
+      <AutoRefresh />
       <aside className="app-sidebar" id="appSidebar">
         <Link href="/" className="app-logo">
           <Logo />

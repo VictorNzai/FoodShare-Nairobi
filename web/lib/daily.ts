@@ -1,8 +1,9 @@
 import "server-only";
-import { and, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { charityProfiles, donorOffers, recurringDonations, users } from "@/db/schema";
+import { authTokens, charityProfiles, donorOffers, foodNeedPledges, foodNeeds, rateLimits, recurringDonations, sessions, users } from "@/db/schema";
+import { formatQuantity } from "./format";
 import { emailUser, LINKS, notify } from "./notify";
 import { announceOffer, canTakeFood } from "./offers";
 import { addDays, formatNairobi, todayNairobi, weekdayOf } from "./time";
@@ -97,9 +98,71 @@ export async function remindPickups(today = todayNairobi()) {
   return due.length;
 }
 
+/** The need, food and people behind some pledges */
+function pledgeDetails(ids: number[]) {
+  return db
+    .select({ donorId: foodNeedPledges.donorId, donorName: donor.name, phone: foodNeedPledges.contactPhone, quantity: foodNeedPledges.quantity, unit: foodNeeds.unit, foodItem: foodNeeds.foodItem, address: foodNeeds.pickupLocation, charityId: foodNeeds.charityId, charityName: users.name })
+    .from(foodNeedPledges)
+    .innerJoin(foodNeeds, eq(foodNeeds.id, foodNeedPledges.foodNeedId))
+    .innerJoin(donor, eq(donor.id, foodNeedPledges.donorId))
+    .innerJoin(users, eq(users.id, foodNeeds.charityId))
+    .where(inArray(foodNeedPledges.id, ids));
+}
+
+/** Remind both sides on the morning a pledge is due */
+export async function remindPledges(today = todayNairobi()) {
+  const due = await db
+    .update(foodNeedPledges)
+    .set({ reminderSentAt: new Date() })
+    .where(and(isNull(foodNeedPledges.receivedAt), isNull(foodNeedPledges.reminderSentAt), eq(foodNeedPledges.pickupDate, today)))
+    .returning({ id: foodNeedPledges.id });
+  if (!due.length) return 0;
+  for (const p of await pledgeDetails(due.map((d) => d.id))) {
+    const food = `${formatQuantity(p.quantity, p.unit)} of ${p.foodItem}`;
+    await tell(p.donorId, "Delivery today", `Today you promised to bring ${food} to ${p.charityName}, ${p.address}.`, LINKS.donorDonations);
+    await tell(p.charityId, "Delivery today", `${p.donorName} promised to bring ${food} today. Their phone: ${p.phone}. Mark it as arrived when you have it.`, LINKS.charityRequests);
+  }
+  return due.length;
+}
+
+/** The day of a pickup or delivery passed and nobody said what happened: ask both sides, once */
+export async function chaseOverdue(today = todayNairobi()) {
+  const pickups = await db
+    .update(donorOffers)
+    .set({ overdueNotifiedAt: new Date() })
+    .where(and(eq(donorOffers.status, "Scheduled"), isNull(donorOffers.overdueNotifiedAt), sql`(${donorOffers.pickupAt} AT TIME ZONE 'Africa/Nairobi')::date < ${today}::date`))
+    .returning({ donorId: donorOffers.donorId, charityId: donorOffers.charityId, foodType: donorOffers.foodType });
+  for (const o of pickups) {
+    if (o.charityId) await tell(o.charityId, "Did you collect the food?", `The pickup time for ${o.foodType} has passed. If you collected it, confirm it with the donor's code. If not, change the time or cancel.`, LINKS.charityOffers);
+    await tell(o.donorId, "Was your food collected?", `The pickup time for your ${o.foodType} has passed. If it was collected, give the charity your pickup code. If nobody came, withdraw it and offer it to every charity.`, LINKS.donorDonations);
+  }
+  const pledges = await db
+    .update(foodNeedPledges)
+    .set({ overdueNotifiedAt: new Date() })
+    .where(and(isNull(foodNeedPledges.receivedAt), isNull(foodNeedPledges.overdueNotifiedAt), lt(foodNeedPledges.pickupDate, today)))
+    .returning({ id: foodNeedPledges.id });
+  if (pledges.length) {
+    for (const p of await pledgeDetails(pledges.map((d) => d.id))) {
+      const food = `${formatQuantity(p.quantity, p.unit)} of ${p.foodItem}`;
+      await tell(p.charityId, "Did the food arrive?", `${p.donorName} was due to bring ${food}. Mark it as Arrived, or as Not Coming so other donors can help.`, LINKS.charityRequests);
+      await tell(p.donorId, "Did you deliver your pledge?", `You were due to bring ${food} to ${p.charityName}. If you cannot, please cancel the pledge so others can help.`, LINKS.donorDonations);
+    }
+  }
+  return pickups.length + pledges.length;
+}
+
+/** Remove used-up login counters, codes and sessions: they hold emails and IP addresses */
+export async function cleanUp() {
+  const now = new Date();
+  const counters = await db.delete(rateLimits).where(lt(rateLimits.windowEndsAt, now)).returning({ key: rateLimits.key });
+  await db.delete(authTokens).where(lt(authTokens.expiresAt, now));
+  await db.delete(sessions).where(lt(sessions.expiresAt, now));
+  return counters.length;
+}
+
 /** Run every step; one failing does not stop the others, but the run is reported as failed. */
 export async function runDaily() {
-  const steps = { postRecurring, expireOffers, warnExpiring, remindPickups };
+  const steps = { postRecurring, expireOffers, warnExpiring, remindPickups, remindPledges, chaseOverdue, cleanUp };
   const done: Record<string, number> = {};
   const failed: string[] = [];
   for (const [name, step] of Object.entries(steps)) {

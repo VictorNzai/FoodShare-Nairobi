@@ -39,7 +39,7 @@ export function RequestsTable({ needs }: { needs: CharityNeed[] }) {
               <th>Date</th>
               <th>Food Item</th>
               <th>Quantity</th>
-              <th>Pickup Location</th>
+              <th>Deliver To</th>
               <th>Notes</th>
               <th>Status</th>
               <th>Action</th>
@@ -93,7 +93,7 @@ export function RequestsTable({ needs }: { needs: CharityNeed[] }) {
               <dd>
                 {formatQuantity(shown.quantity, shown.unit)} ({formatQuantity(shown.pledged, shown.unit)} pledged)
               </dd>
-              <dt>Pickup Location</dt>
+              <dt>Deliver To</dt>
               <dd>{withArea(shown.pickupLocation, shown.area)}</dd>
               <dt>Notes</dt>
               <dd>{shown.notes || "-"}</dd>
@@ -117,7 +117,7 @@ export function RequestsTable({ needs }: { needs: CharityNeed[] }) {
                       <strong>{p.donorName}</strong> · {formatQuantity(p.quantity, shown.unit)} <StatusBadge status={p.receivedAt ? "Received" : "Pledged"} />
                     </div>
                     <div>
-                      From {p.location} on {formatDay(p.date)} · {p.phone}
+                      Coming from {p.location} on {formatDay(p.date)} · {p.phone}
                     </div>
                     {p.notes ? <div>{p.notes}</div> : null}
                     {p.receivedAt || shown.status === "Completed" ? null : (

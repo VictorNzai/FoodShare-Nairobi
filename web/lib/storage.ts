@@ -1,5 +1,5 @@
 import "server-only";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 // Neon Object Storage (S3-compatible). `neon env pull` writes the AWS_* names;
@@ -21,6 +21,15 @@ export const VERIFICATION_BUCKET = "verification-docs";
 
 export async function putObject(key: string, body: Uint8Array, contentType: string) {
   await s3().send(new PutObjectCommand({ Bucket: VERIFICATION_BUCKET, Key: key, Body: body, ContentType: contentType }));
+}
+
+/** Never throws: it runs after an account is already gone. */
+export async function deleteObjects(keys: string[]) {
+  try {
+    await s3().send(new DeleteObjectsCommand({ Bucket: VERIFICATION_BUCKET, Delete: { Objects: keys.map((Key) => ({ Key })) } }));
+  } catch (err) {
+    console.error("Failed to delete documents:", err);
+  }
 }
 
 /** A link that opens a private document for five minutes. */

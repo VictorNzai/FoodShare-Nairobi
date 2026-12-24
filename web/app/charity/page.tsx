@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { charityNeeds, charityOffers } from "@/db/queries/charity";
+import { charityNeeds, charityOffers, openDonations } from "@/db/queries/charity";
 import { StatusBadge } from "@/components/ui/status";
 import { formatQuantity, otherTotals, totalKg } from "@/lib/format";
 import { requireRole } from "@/lib/session";
-import { formatDay } from "@/lib/time";
+import { formatDay, todayNairobi } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Charity Dashboard" };
 
 export default async function CharityDashboard() {
   const charity = await requireRole("charity");
-  const [needs, offers] = await Promise.all([charityNeeds(charity.id), charityOffers(charity.id)]);
+  const [needs, offers, open] = await Promise.all([charityNeeds(charity.id), charityOffers(charity.id), openDonations()]);
+  const waiting = offers.filter((o) => o.status === "Pending" && o.expiry >= todayNairobi()).length;
 
   const arrived = needs.flatMap((n) => n.pledges.filter((p) => p.receivedAt).map((p) => ({ quantity: p.quantity, unit: n.unit, donorId: p.donorId })));
   const received = [...arrived, ...offers.filter((o) => o.status === "Completed")];
@@ -42,7 +43,16 @@ export default async function CharityDashboard() {
         <div className="stat-grid">
           <Link className="stat" href="/charity/requests">
             <span className="stat-label">Active Requests</span>
-            <span className="stat-value">{needs.filter((n) => n.status === "Pending").length}</span>
+            <span className="stat-value">{needs.filter((n) => n.status !== "Completed").length}</span>
+          </Link>
+          <Link className="stat" href="/charity/offers">
+            <span className="stat-label">Food You Can Claim</span>
+            <span className="stat-value">{open.length + waiting}</span>
+            {waiting ? <span className="cell-sub">{waiting} offered to you</span> : null}
+          </Link>
+          <Link className="stat" href="/charity/offers">
+            <span className="stat-label">Pickups to Collect</span>
+            <span className="stat-value">{offers.filter((o) => o.status === "Scheduled").length}</span>
           </Link>
           <div className="stat">
             <span className="stat-label">Total Donations Received</span>
@@ -66,7 +76,7 @@ export default async function CharityDashboard() {
                   <th>Type</th>
                   <th>Food Item</th>
                   <th>Quantity</th>
-                  <th>Pickup Location</th>
+                  <th>Location</th>
                   <th>Notes</th>
                   <th>Status</th>
                 </tr>

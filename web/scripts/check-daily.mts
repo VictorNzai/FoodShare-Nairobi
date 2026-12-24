@@ -12,7 +12,7 @@ console.info = () => {};
 const { db, pool } = await import("../db");
 const s = await import("../db/schema");
 const { and, eq, inArray } = await import("drizzle-orm");
-const { expireOffers, postRecurring, remindPickups, warnExpiring } = await import("../lib/daily");
+const { chaseOverdue, expireOffers, postRecurring, remindPickups, remindPledges, warnExpiring } = await import("../lib/daily");
 const { addDays, todayNairobi, weekdayOf } = await import("../lib/time");
 
 const today = todayNairobi();
@@ -44,13 +44,24 @@ try {
     { ...food, open: true, description: "last day", expiry: today },
     { ...food, open: true, description: "later", expiry: addDays(today, 9) },
     { ...food, charityId: charity.id, description: "pickup today", expiry: addDays(today, 9), status: "Scheduled", pickupAt: new Date(`${today}T23:00:00+03:00`), pickupCode: "123456" },
+    { ...food, charityId: charity.id, description: "pickup yesterday", expiry: addDays(today, 9), status: "Scheduled", pickupAt: new Date(`${addDays(today, -1)}T23:30:00+03:00`), pickupCode: "123456" },
     { ...food, charityId: charity.id, description: "pickup tomorrow", expiry: addDays(today, 9), status: "Scheduled", pickupAt: new Date(`${addDays(today, 1)}T00:30:00+03:00`), pickupCode: "123456" },
+  ]);
+  const [need] = await db.insert(s.foodNeeds).values({ charityId: charity.id, foodItem: "Beans", quantity: 30, unit: "kg", pickupLocation: "Kibera" }).returning({ id: s.foodNeeds.id });
+  const pledge = { foodNeedId: need.id, donorId: donor.id, quantity: 5, pickupLocation: "x", contactPhone: "0700" };
+  await db.insert(s.foodNeedPledges).values([
+    { ...pledge, pickupDate: today },
+    { ...pledge, pickupDate: addDays(today, -1) },
+    { ...pledge, pickupDate: addDays(today, 1) },
+    { ...pledge, pickupDate: addDays(today, -1), receivedAt: new Date() },
   ]);
   for (let run = 0; run < 2; run++) {
     await postRecurring();
     await expireOffers();
     await warnExpiring();
     await remindPickups();
+    await remindPledges();
+    await chaseOverdue();
   }
   const offers = await db.select().from(s.donorOffers).where(eq(s.donorOffers.donorId, donor.id));
   const named = (d: string) => offers.filter((o) => o.description === d);
@@ -71,6 +82,12 @@ try {
   assert.equal(count(donor.id, "expired before"), 1);
   assert.equal(count(donor.id, "about to expire"), 1);
   assert.equal(count(donor.id, "collected today"), 1);
+  assert.equal(count(donor.id, "Today you promised"), 1, "only the pledge due today");
+  assert.equal(count(charity.id, "promised to bring"), 1);
+  assert.equal(count(charity.id, "was due to bring"), 1, "a received pledge is not chased");
+  assert.equal(count(donor.id, "You were due to bring"), 1);
+  assert.equal(count(charity.id, "The pickup time for"), 1, "only yesterday's pickup");
+  assert.equal(count(donor.id, "If nobody came"), 1);
   assert.equal(count(charity.id, "Collect Fruits today"), 1);
   assert.equal(count(charity.id, "giving away"), 1);
   assert.equal(count(charity.id, "offered 5 kg"), 1);

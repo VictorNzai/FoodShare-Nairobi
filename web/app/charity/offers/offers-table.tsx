@@ -181,7 +181,7 @@ export function OffersTable({ offers, today }: { offers: CharityOffer[]; today: 
           <input type="hidden" name="offerId" value={shown?.id ?? ""} />
           <div className="field">
             <label htmlFor="pickup-code">Pickup code from the donor</label>
-            <input type="text" id="pickup-code" name="code" className="input input--code" inputMode="numeric" maxLength={6} autoComplete="off" />
+            <input type="text" id="pickup-code" name="code" className="input input--code" inputMode="numeric" pattern="[0-9]{6}" title="The 6-digit code the donor was given" maxLength={6} autoComplete="off" required />
           </div>
           <div className="field">
             <label htmlFor="people-fed">People this will feed (optional)</label>

@@ -29,7 +29,7 @@ function DetailFields({ address, contact, description, prefix }: Details & { pre
   );
 }
 
-export function EditCharityProfile({ name, area, ...details }: Details & { name: string; area: string }) {
+export function EditCharityProfile({ name, phone, area, ...details }: Details & { name: string; phone: string; area: string }) {
   const [open, setOpen] = useState(false);
   const { pending, onSubmit } = useSubmit(updateCharityProfile, {
     onSuccess: () => {
@@ -47,7 +47,13 @@ export function EditCharityProfile({ name, area, ...details }: Details & { name:
             <label htmlFor="edit-name">Organization Name</label>
             <input type="text" id="edit-name" name="name" className="input" autoComplete="organization" defaultValue={name} required maxLength={150} />
           </div>
-          <AreaField id="edit-area" defaultValue={area} />
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="edit-phone">Phone (donors call this about pickups)</label>
+              <input type="tel" id="edit-phone" name="phone" className="input" autoComplete="tel" defaultValue={phone} required />
+            </div>
+            <AreaField id="edit-area" defaultValue={area} />
+          </div>
           <DetailFields prefix="edit" {...details} />
           <div className="dialog-actions">
             <button type="button" className="btn btn--quiet" onClick={() => setOpen(false)}>

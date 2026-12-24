@@ -1,7 +1,7 @@
 import "server-only";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db";
-import { donorOffers, foodNeedPledges, foodNeeds, users } from "@/db/schema";
+import { foodNeedPledges, foodNeeds, users } from "@/db/schema";
 
 const pledged = sql<number>`(SELECT coalesce(sum(p.quantity), 0) FROM food_need_pledges p WHERE p.food_need_id = ${foodNeeds.id})`;
 
@@ -33,7 +33,7 @@ export function openNeeds() {
 }
 
 export async function needById(id: number) {
-  const [need] = await db.select(columns).from(foodNeeds).innerJoin(users, eq(users.id, foodNeeds.charityId)).where(eq(foodNeeds.id, id));
+  const [need] = await db.select(columns).from(foodNeeds).innerJoin(users, eq(users.id, foodNeeds.charityId)).where(and(eq(foodNeeds.id, id), eq(users.status, "active")));
   return need ?? null;
 }
 
@@ -64,26 +64,5 @@ export function removePledge(pledgeId: number, owner: { donorId: number } | { ch
   });
 }
 
-/**
- * Before a user is deleted: needs they pledged to open again, and open
- * donations they were due to collect go back to every charity. Otherwise the
- * first would stay Scheduled forever and the second would be deleted with them.
- */
-export async function releaseCommitments(tx: Tx, userId: number) {
-  await tx
-    .update(foodNeeds)
-    .set({ status: "Pending" })
-    .where(
-      and(
-        eq(foodNeeds.status, "Scheduled"),
-        inArray(
-          foodNeeds.id,
-          tx.select({ id: foodNeedPledges.foodNeedId }).from(foodNeedPledges).where(and(eq(foodNeedPledges.donorId, userId), isNull(foodNeedPledges.receivedAt))),
-        ),
-      ),
-    );
-  await tx.update(donorOffers).set(UNCLAIMED).where(and(eq(donorOffers.charityId, userId), eq(donorOffers.open, true), eq(donorOffers.status, "Scheduled")));
-}
-
 /** An open donation nobody has claimed */
-export const UNCLAIMED = { status: "Pending", charityId: null, pickupAt: null, pickupCode: null, pickupCodeAttempts: 0, reminderSentAt: null } as const;
+export const UNCLAIMED = { status: "Pending", charityId: null, pickupAt: null, pickupCode: null, pickupCodeAttempts: 0, reminderSentAt: null, overdueNotifiedAt: null } as const;

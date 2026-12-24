@@ -4,6 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { charityProfiles, charityVerifications } from "@/db/schema";
 import { DeleteAccountButton } from "@/components/shared/delete-account";
+import { ChangePasswordButton } from "@/components/shared/password-forms";
 import { StatusBadge } from "@/components/ui/status";
 import { initials } from "@/lib/format";
 import { requireRole } from "@/lib/session";
@@ -76,8 +77,9 @@ export default async function CharityProfilePage() {
             </p>
           ) : null}
           <div className="card-foot" style={{ justifyContent: "flex-start" }}>
-            <EditCharityProfile name={charity.name} area={profile?.area ?? ""} address={profile?.address ?? ""} contact={profile?.contact ?? ""} description={profile?.description ?? ""} />
+            <EditCharityProfile name={charity.name} phone={charity.phone ?? ""} area={profile?.area ?? ""} address={profile?.address ?? ""} contact={profile?.contact ?? ""} description={profile?.description ?? ""} />
             {!verified && latest?.status !== "pending" ? <VerifyCharity address={profile?.address ?? ""} contact={profile?.contact ?? ""} description={profile?.description ?? ""} /> : null}
+            <ChangePasswordButton />
             <DeleteAccountButton />
           </div>
         </div>

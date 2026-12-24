@@ -78,7 +78,7 @@ export async function buildReport(type: ReportType, start: string, end: string):
               THEN (SELECT count(*) FROM donor_offers f WHERE f.donor_id = u.id AND ${inRange("f.created_at")})
               ELSE (SELECT count(*) FROM donor_offers o WHERE o.charity_id = u.id AND ${inRange("o.created_at")})
             END AS donations_count
-          FROM users u WHERE u.role IN ('donor', 'charity')
+          FROM users u WHERE u.role IN ('donor', 'charity') AND u.deleted_at IS NULL
           ORDER BY u.role DESC, u.id`),
       };
     case "food":
@@ -119,11 +119,11 @@ export async function buildReport(type: ReportType, start: string, end: string):
         rows: await rows(sql`
           (SELECT u.id, u.name, 'donor' AS type, count(f.id) AS total_donations
            FROM users u LEFT JOIN ${RESCUED} f ON f.donor_id = u.id AND ${inRange("f.received_at")}
-           WHERE u.role = 'donor' GROUP BY u.id ORDER BY total_donations DESC LIMIT 20)
+           WHERE u.role = 'donor' AND u.deleted_at IS NULL GROUP BY u.id ORDER BY total_donations DESC LIMIT 20)
           UNION ALL
           (SELECT u.id, u.name, 'charity' AS type, count(o.id) AS total_donations
            FROM users u LEFT JOIN ${RESCUED} o ON o.charity_id = u.id AND ${inRange("o.received_at")}
-           WHERE u.role = 'charity' GROUP BY u.id ORDER BY total_donations DESC LIMIT 20)`),
+           WHERE u.role = 'charity' AND u.deleted_at IS NULL GROUP BY u.id ORDER BY total_donations DESC LIMIT 20)`),
       };
   }
 }

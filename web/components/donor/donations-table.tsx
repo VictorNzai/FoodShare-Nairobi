@@ -13,9 +13,10 @@ import { formatDateTime, formatDay, formatNairobi } from "@/lib/time";
 /** The donor's offers in one table, with a status filter and a details dialog */
 export function DonationsTable({ rows, title, statuses, today, empty = "You have not made any donations yet." }: { rows: DonorActivity[]; title: string; statuses: string[]; today: string; empty?: string }) {
   const [filter, setFilter] = useState("all");
-  const [shown, setShown] = useState<DonorActivity | null>(null);
+  const [shownId, setShownId] = useState<number | null>(null);
+  const shown = rows.find((d) => d.id === shownId) ?? null;
   const action = useAction();
-  const close = () => setShown(null);
+  const close = () => setShownId(null);
   const withdraw = async (d: DonorActivity) => {
     const sure = await confirmDialog(d.status === "Scheduled" ? `${d.charityName} will be told not to come.` : "Charities will no longer see it.", { title: "Withdraw this donation?", confirmLabel: "Withdraw", danger: true });
     if (sure) action.run(() => withdrawOffer(d.id), close);
@@ -66,7 +67,7 @@ export function DonationsTable({ rows, title, statuses, today, empty = "You have
                     {d.status === "Scheduled" && d.pickupAt ? <span className="cell-sub">Pickup {formatNairobi(d.pickupAt)}</span> : null}
                   </td>
                   <td>
-                    <button type="button" className="btn btn--quiet" onClick={() => setShown(d)}>
+                    <button type="button" className="btn btn--quiet" onClick={() => setShownId(d.id)}>
                       View Details
                     </button>
                   </td>
@@ -79,7 +80,7 @@ export function DonationsTable({ rows, title, statuses, today, empty = "You have
         </table>
       </div>
 
-      <Modal open={shown !== null} onClose={() => setShown(null)} title="Donation Details">
+      <Modal open={shown !== null} onClose={close} title="Donation Details">
         {shown ? <Details d={shown} /> : null}
         <div className="dialog-actions">
           <button type="button" className="btn btn--quiet" onClick={close}>
@@ -90,7 +91,7 @@ export function DonationsTable({ rows, title, statuses, today, empty = "You have
               Withdraw
             </button>
           ) : null}
-          {shown && (shown.status === "Denied" || shown.status === "Cancelled") && shown.expiry >= today ? (
+          {shown && (shown.status === "Denied" || shown.status === "Cancelled" || (shown.status === "Pending" && !shown.open)) && shown.expiry >= today ? (
             <button type="button" className="btn btn--solid" disabled={action.pending} onClick={() => action.run(() => openToAll(shown.id), close)}>
               Offer to Every Charity
             </button>

@@ -129,7 +129,7 @@ Foreign keys cascade when a user is deleted, except for history that should
 survive: reviewer and case-handler links are set to null, and the audit log
 keeps its rows. Check constraints guard the basics: positive quantities,
 ratings 1 to 5, six-digit pickup codes, lowercase emails, and an access key
-for admins only. Deleting a user first reopens the needs they pledged to and the open donations they had claimed.
+for admins only. Banning or deleting a user first ends what they had promised and tells everyone affected (`lib/accounts.ts`). A deleted user whose donations were completed is kept as an empty "Deleted donor" or "Deleted charity" (`deleted_at`), so the other side keeps its history.
 
 ## Main flows
 
@@ -149,8 +149,12 @@ for admins only. Deleting a user first reopens the needs they pledged to and the
   it. The charity marks each pledge as arrived, or removes it.
 - **Daily job.** At 06:00 Nairobi time a Vercel Schedule (`vercel.json`) runs
   `app/api/daily`: posts repeat donations, expires unclaimed food, warns donors
-  two days before expiry, and reminds both sides of that day's pickups. It is a
+  two days before expiry, reminds both sides of that day's pickups and
+  deliveries, asks what happened to overdue ones, and clears old login
+  counters, codes and sessions. It is a
   private function, and running it twice does nothing extra.
+- **Live pages.** Signed-in pages fetch their data again every minute while
+  visible (`AutoRefresh`), so claims and notifications appear without a reload.
 - **Totals.** Only food a charity confirmed receiving counts as given. Weight,
   liters and pieces are never added together.
 - **Charity verification.** A charity uploads a tax document and an

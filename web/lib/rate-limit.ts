@@ -1,7 +1,8 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { db } from "@/db";
+import { rateLimits } from "@/db/schema";
 
 /**
  * Count a hit against `key` and say whether it is still within `limit` hits
@@ -18,6 +19,11 @@ export async function withinLimit(key: string, limit: number, windowSeconds: num
       window_ends_at = CASE WHEN rate_limits.window_ends_at < now() THEN EXCLUDED.window_ends_at ELSE rate_limits.window_ends_at END
     RETURNING hits`);
   return Number(result.rows[0].hits) <= limit;
+}
+
+/** Take back one hit: a successful login is not a guess, so it must not use up the tries of everyone on the same network. */
+export async function forgiveHit(...keys: string[]) {
+  await db.update(rateLimits).set({ hits: sql`greatest(${rateLimits.hits} - 1, 0)` }).where(inArray(rateLimits.key, keys));
 }
 
 /** The caller's IP. Vercel sets x-forwarded-for; the first entry is the client. */

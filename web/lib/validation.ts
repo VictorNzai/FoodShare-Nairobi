@@ -13,7 +13,7 @@ export const FOOD_CATEGORIES = [
   "Other",
 ] as const;
 export const UNITS = ["kg", "g", "liters", "pieces", "packs", "other"] as const;
-export const NEED_UNITS = ["kg", "l"] as const;
+export const NEED_UNITS = ["kg", "l", "pieces", "packs"] as const;
 export const INSTITUTION_TYPES = ["Children's Home", "Community Kitchen", "Rehabilitation Center"] as const;
 export const FEEDBACK_CATEGORIES = [
   "General",
@@ -129,6 +129,14 @@ export const resetPasswordSchema = matching(
   }),
 );
 
+export const changePasswordSchema = matching(
+  z.object({
+    currentPassword: z.string().min(1, "Enter your current password.").max(200),
+    password: newPassword,
+    confirmPassword: z.string(),
+  }),
+);
+
 /** Food offered to one charity, or to every verified charity when no charity is given */
 export const offerSchema = z.object({
   charityId: z
@@ -153,7 +161,7 @@ export const foodNeedSchema = z.object({
   foodItem: text("Food item"),
   quantity: positiveQuantity,
   unit: z.enum(NEED_UNITS),
-  pickupLocation: text("Pickup location"),
+  pickupLocation: text("Delivery address"),
   area,
   urgent: z
     .string()
@@ -165,8 +173,8 @@ export const foodNeedSchema = z.object({
 export const pledgeSchema = z.object({
   needId: z.coerce.number().int().positive(),
   quantity: positiveQuantity,
-  pickupLocation: text("Pickup location"),
-  pickupDate: notPast("Date of pickup"),
+  pickupLocation: text("Where you are coming from"),
+  pickupDate: notPast("Delivery date"),
   contactPhone: phone,
   notes: optionalText(),
 });
@@ -184,7 +192,8 @@ const peopleFed = z
 
 export const confirmPickupSchema = z.object({
   offerId: z.coerce.number().int().positive(),
-  code: z.string().trim().max(6).optional().default(""),
+  // Checked before the try is counted: a blank or half-typed code is not a guess
+  code: z.string({ error: "Enter the 6-digit pickup code." }).trim().regex(/^\d{6}$/, "Enter the 6-digit pickup code."),
   peopleFed,
 });
 
@@ -243,6 +252,7 @@ export const donorProfileSchema = z.object({
 
 export const charityProfileSchema = z.object({
   name: text("Organization name", 150),
+  phone,
   address: text("Address"),
   area,
   contact: text("Contact"),

@@ -44,10 +44,17 @@ export function UsersTable({ role, rows, selfId }: { role: Role; rows: Row[]; se
 
   const remove = async (u: Row) => {
     const sure = await confirmDialog(
-      role === "admin" ? `${u.name} will lose admin access.` : `${u.name} and everything they posted will be deleted. This cannot be undone.`,
+      role === "admin" ? `${u.name} will lose admin access.` : `${u.name} and their personal details will be deleted. Completed donations stay in the records without their name. This cannot be undone.`,
       { title: role === "admin" ? "Demote this admin?" : "Delete this user?", confirmLabel: role === "admin" ? "Demote" : "Delete", danger: true },
     );
     if (sure) action.run(() => deleteUser(u.id));
+  };
+  const ban = async (u: Row) => {
+    const sure = await confirmDialog(
+      role === "admin" ? `${u.name} is signed out and cannot log in.` : `${u.name} is signed out. Their open donations, pledges and pickups are cancelled, and everyone waiting on them is told. Unbanning does not bring these back.`,
+      { title: "Ban this user?", confirmLabel: "Ban", danger: true },
+    );
+    if (sure) action.run(() => setUserStatus(u.id, "banned"));
   };
   const promote = async (u: Row) => {
     const sure = await confirmDialog(`${u.name} will get an admin account with the same email and password, plus an access key.`, {
@@ -115,7 +122,7 @@ export function UsersTable({ role, rows, selfId }: { role: Role; rows: Row[]; se
                       {u.id === selfId ? null : (
                         <>
                           {u.status === "active" ? (
-                            <button type="button" className="btn" disabled={busy} onClick={() => action.run(() => setUserStatus(u.id, "banned"))}>
+                            <button type="button" className="btn" disabled={busy} onClick={() => ban(u)}>
                               Ban
                             </button>
                           ) : (

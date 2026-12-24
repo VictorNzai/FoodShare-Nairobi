@@ -11,7 +11,9 @@ export function initials(name: string): string {
 export function formatQuantity(quantity: number | string, unit?: string | null): string {
   const n = Number(quantity);
   const text = Number.isFinite(n) ? n.toLocaleString("en-GB", { maximumFractionDigits: 2 }) : String(quantity);
-  return unit ? `${text} ${unit}` : text;
+  // "74 other" and "5 l" read badly
+  const name = unit === "other" ? "items" : unit === "l" ? "liters" : unit;
+  return name ? `${text} ${name}` : text;
 }
 
 type Amount = { quantity: number; unit: string };

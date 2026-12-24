@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { charityProfiles, users } from "@/db/schema";
+import { lastPickup } from "@/db/queries/donor";
 import { requireRole } from "@/lib/session";
 import { todayNairobi } from "@/lib/time";
 import { CharityCards } from "./charity-cards";
@@ -9,7 +10,7 @@ import { CharityCards } from "./charity-cards";
 export const metadata: Metadata = { title: "Browse Charities" };
 
 export default async function BrowseCharitiesPage() {
-  await requireRole("donor");
+  const donor = await requireRole("donor");
   // Only verified, active charities are listed: they are the ones that can take offers
   const charities = await db
     .select({
@@ -35,7 +36,7 @@ export default async function BrowseCharitiesPage() {
           <p className="page-lede">Pick a charity and offer it food directly.</p>
         </div>
       </div>
-      {charities.length ? <CharityCards charities={charities} today={todayNairobi()} /> : <p className="muted">No charities found at this time.</p>}
+      {charities.length ? <CharityCards charities={charities} today={todayNairobi()} last={await lastPickup(donor.id)} /> : <p className="muted">No charities found at this time.</p>}
     </>
   );
 }

@@ -2,14 +2,18 @@
 
 import { useState } from "react";
 import { AreaField } from "@/components/ui/area";
+import { Combobox } from "@/components/ui/combobox";
 import { DateField } from "@/components/ui/date-field";
 import { FOODS, OTHER_FOOD } from "@/lib/foods";
 import { FOOD_CATEGORIES, UNITS, WEEKDAYS } from "@/lib/validation";
 
 type Category = (typeof FOOD_CATEGORIES)[number];
 
+/** Where the donor's last food was collected; most give from the same place each time */
+export type LastPickup = { address: string; area: string };
+
 /** The food fields shared by "offer to a charity" and "make a donation" */
-export function FoodFields({ prefix, today }: { prefix: string; today: string }) {
+export function FoodFields({ prefix, today, last }: { prefix: string; today: string; last: LastPickup }) {
   const id = (name: string) => `${prefix}-${name}`;
   const [category, setCategory] = useState<Category | "">("");
   const [item, setItem] = useState("");
@@ -42,26 +46,16 @@ export function FoodFields({ prefix, today }: { prefix: string; today: string })
         </div>
         <div className="field">
           <label htmlFor={id("item")}>Food Item</label>
-          {/* Native datalist: type to filter the list, or pick "Other" to name it yourself */}
-          <input
-            type="text"
+          <Combobox
             id={id("item")}
-            list={id("foods")}
-            className="input"
-            required
+            options={category ? FOODS[category] : []}
+            always={{ value: OTHER_FOOD, hint: "Not listed? Choose this and type it" }}
             maxLength={60}
-            autoComplete="off"
             disabled={!category}
             placeholder={category ? "Search, e.g. Rice" : "Choose a category first"}
             value={item}
-            onChange={(e) => setItem(e.target.value)}
+            onChange={setItem}
           />
-          <datalist id={id("foods")}>
-            {(category ? FOODS[category] : []).map((f) => (
-              <option key={f} value={f} />
-            ))}
-            <option value={OTHER_FOOD}>Not listed? Choose this and type it</option>
-          </datalist>
         </div>
       </div>
       {isOther ? (
@@ -96,11 +90,11 @@ export function FoodFields({ prefix, today }: { prefix: string; today: string })
           <label htmlFor={id("expiry")}>Expiry Date</label>
           <DateField id={id("expiry")} name="expiry" label="Expiry Date" required min={today} />
         </div>
-        <AreaField id={id("area")} />
+        <AreaField id={id("area")} defaultValue={last.area} />
       </div>
       <div className="field">
         <label htmlFor={id("pickup")}>Pickup Address</label>
-        <input type="text" id={id("pickup")} name="pickupAddress" className="input" required maxLength={200} placeholder="e.g. 123 Main St, Nairobi" />
+        <input type="text" id={id("pickup")} name="pickupAddress" className="input" required maxLength={200} defaultValue={last.address} placeholder="e.g. 123 Main St, Nairobi" />
         <span className="cell-sub">Charities see the area. The address is shared only with the charity that collects.</span>
       </div>
       <div className="field">
