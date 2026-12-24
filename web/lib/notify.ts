@@ -1,7 +1,9 @@
 import "server-only";
 import { eq, and } from "drizzle-orm";
+import { after } from "next/server";
 import { db } from "@/db";
 import { notifications, users } from "@/db/schema";
+import { emails, sendEmail } from "@/lib/mailer";
 
 // Pages a notification can point at
 export const LINKS = {
@@ -11,6 +13,8 @@ export const LINKS = {
   charityRequests: "/charity/requests",
   charityReports: "/charity/feedback",
   adminCases: "/admin/cases",
+  charityProfile: "/charity/profile",
+  adminPickups: "/admin/pickups",
   adminVerifications: "/admin/verifications",
 } as const;
 
@@ -24,6 +28,27 @@ export async function notify(userId: number, message: string, link: string | nul
   } catch (err) {
     console.error("Failed to save notification:", err);
   }
+}
+
+type Update = { subject: string; message: string; link: string | null };
+
+/** Email a user the same update that went to their inbox. Never throws. */
+export async function emailUser(userId: number, { subject, message, link }: Update) {
+  try {
+    const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
+    if (user) await sendEmail({ to: user.email, ...emails.update(subject, message, link) });
+  } catch (err) {
+    console.error("Email failed:", subject, err);
+  }
+}
+
+/**
+ * Tell a user something they should act on soon: inbox now, email once the
+ * response is sent, so nobody waits for the mail server. Server Actions only.
+ */
+export async function alertUser(userId: number, update: Update) {
+  await notify(userId, update.message, update.link);
+  after(() => emailUser(userId, update));
 }
 
 /** Notify every active admin. */

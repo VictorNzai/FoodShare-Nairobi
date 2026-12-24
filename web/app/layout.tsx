@@ -10,7 +10,7 @@ const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "FoodShare Kenya", template: "%s - FoodShare" },
+  title: { default: "FoodShare Nairobi", template: "%s - FoodShare" },
   description: "Connecting food donors with charities in Nairobi. Fighting hunger, one meal at a time.",
 };
 

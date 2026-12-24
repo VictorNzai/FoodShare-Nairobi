@@ -6,7 +6,7 @@ import { PillSubmit, useSubmit } from "@/components/ui/form";
 export function ForgotForm() {
   const { pending, onSubmit } = useSubmit(requestPasswordReset);
   return (
-    <form onSubmit={onSubmit}>
+    <form method="post" onSubmit={onSubmit}>
       <div className="field">
         <label htmlFor="email">Email Address</label>
         <input type="email" id="email" name="email" className="input" placeholder="your.email@example.com" autoComplete="email" required />

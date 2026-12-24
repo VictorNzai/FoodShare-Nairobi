@@ -74,8 +74,8 @@ try {
     ]);
 
     await tx.insert(s.charityProfiles).values([
-      { userId: hope.id, registrationNumber: "CH-2019-0142", institutionType: "Children's Home", address: "Ngong Road, Nairobi", contact: "0700 100200", description: "Home for 60 children aged 3 to 17.", verifiedAt: daysFromNow(-60) },
-      { userId: kitchen.id, registrationNumber: "CK-2021-0088", institutionType: "Community Kitchen", address: "Olympic, Kibera", contact: "0700 300400", description: "Serves 300 hot meals a day.", verifiedAt: daysFromNow(-30) },
+      { userId: hope.id, registrationNumber: "CH-2019-0142", institutionType: "Children's Home", address: "Ngong Road, Nairobi", area: "Kilimani", contact: "0700 100200", description: "Home for 60 children aged 3 to 17.", verifiedAt: daysFromNow(-60) },
+      { userId: kitchen.id, registrationNumber: "CK-2021-0088", institutionType: "Community Kitchen", address: "Olympic, Kibera", area: "Kibera", contact: "0700 300400", description: "Serves 300 hot meals a day.", verifiedAt: daysFromNow(-30) },
       { userId: unverified.id, registrationNumber: "RC-2024-0007", institutionType: "Rehabilitation Center", address: "Kasarani, Nairobi" },
     ]);
     await tx.insert(s.charityVerifications).values([
@@ -84,32 +84,36 @@ try {
       { charityId: unverified.id, address: "Kasarani, Nairobi", contact: "0700 500600", description: "Residential recovery programme for 40 adults.", taxDocKey: "seed/newdawn-tax.pdf", incorporationDocKey: "seed/newdawn-inc.pdf", submittedAt: daysFromNow(-1) },
     ]);
 
-    const food = { pickupAddress: "Westlands, Nairobi" };
+    const food = { pickupAddress: "Westlands, Nairobi", area: "Westlands" };
     const [completed] = await tx
       .insert(s.donorOffers)
       .values([
         { donorId: amina.id, charityId: hope.id, foodType: "Cereals", description: "Rice and maize flour", quantity: 40, unit: "kg", expiry: day(60), ...food, status: "Completed", pickupAt: daysFromNow(-10), completedAt: daysFromNow(-10), peopleFed: 60, createdAt: daysFromNow(-12) },
-        { donorId: cafe.id, charityId: kitchen.id, foodType: "Baked Goods", description: "Bread and mandazi", quantity: 120, unit: "pieces", expiry: day(1), pickupAddress: "Kimathi Street, CBD", status: "Pending", createdAt: daysFromNow(-1) },
+        { donorId: cafe.id, charityId: kitchen.id, foodType: "Baked Goods", description: "Bread and mandazi", quantity: 120, unit: "pieces", expiry: day(1), pickupAddress: "Kimathi Street, CBD", area: "CBD", status: "Pending", createdAt: daysFromNow(-1) },
         { donorId: amina.id, charityId: kitchen.id, foodType: "Vegetables", description: "Sukuma wiki and cabbages", quantity: 25, unit: "kg", expiry: day(4), ...food, status: "Scheduled", pickupAt: daysFromNow(1), pickupCode: "482913", createdAt: daysFromNow(-2) },
-        { donorId: brian.id, charityId: hope.id, foodType: "Dairy", description: "Milk packets", quantity: 30, unit: "liters", expiry: day(-2), pickupAddress: "South B, Nairobi", status: "Pending", createdAt: daysFromNow(-6) },
-        { donorId: cafe.id, charityId: hope.id, foodType: "Other", description: "Prepared lunch trays", quantity: 20, unit: "packs", expiry: day(0), pickupAddress: "Kimathi Street, CBD", status: "Scheduled", pickupAt: daysFromNow(-0.2), pickupCode: "105577", createdAt: daysFromNow(-1) },
+        { donorId: brian.id, charityId: hope.id, foodType: "Dairy", description: "Milk packets", quantity: 30, unit: "liters", expiry: day(-2), pickupAddress: "South B, Nairobi", area: "South B", status: "Pending", createdAt: daysFromNow(-6) },
+        { donorId: cafe.id, charityId: hope.id, foodType: "Other", description: "Prepared lunch trays", quantity: 20, unit: "packs", expiry: day(0), pickupAddress: "Kimathi Street, CBD", area: "CBD", status: "Scheduled", pickupAt: daysFromNow(-0.2), pickupCode: "105577", createdAt: daysFromNow(-1) },
       ])
       .returning({ id: s.donorOffers.id });
 
-    await tx.insert(s.foodDonations).values([
-      { donorId: amina.id, category: "Fruits", description: "Bananas and oranges", quantity: 15, unit: "kg", expiry: day(5), ...food },
-      { donorId: brian.id, category: "Canned Foods", description: "Beans and tomatoes", quantity: 48, unit: "pieces", expiry: day(200), pickupAddress: "South B, Nairobi", status: "Delivered", charityId: kitchen.id, createdAt: daysFromNow(-20) },
+    // Open donations: offered to every charity
+    await tx.insert(s.donorOffers).values([
+      { donorId: amina.id, open: true, foodType: "Fruits", description: "Bananas and oranges", quantity: 15, unit: "kg", expiry: day(5), ...food },
+      { donorId: brian.id, open: true, charityId: kitchen.id, foodType: "Canned Foods", description: "Beans and tomatoes", quantity: 48, unit: "pieces", expiry: day(200), pickupAddress: "South B, Nairobi", area: "South B", status: "Completed", pickupAt: daysFromNow(-19), completedAt: daysFromNow(-19), peopleFed: 24, createdAt: daysFromNow(-20) },
     ]);
 
-    const [, pledged] = await tx
+    const [, pledged, delivered] = await tx
       .insert(s.foodNeeds)
       .values([
-        { charityId: hope.id, foodItem: "Maize flour", quantity: 50, unit: "kg", pickupLocation: "Ngong Road, Nairobi", urgent: true, notes: "Running low this week" },
-        { charityId: kitchen.id, foodItem: "Cooking oil", quantity: 20, unit: "l", pickupLocation: "Olympic, Kibera", status: "Scheduled" },
-        { charityId: kitchen.id, foodItem: "Beans", quantity: 30, unit: "kg", pickupLocation: "Olympic, Kibera", status: "Completed", createdAt: daysFromNow(-15) },
+        { charityId: hope.id, foodItem: "Maize flour", quantity: 50, unit: "kg", pickupLocation: "Ngong Road, Nairobi", area: "Kilimani", urgent: true, notes: "Running low this week" },
+        { charityId: kitchen.id, foodItem: "Cooking oil", quantity: 20, unit: "l", pickupLocation: "Olympic, Kibera", area: "Kibera", status: "Scheduled" },
+        { charityId: kitchen.id, foodItem: "Beans", quantity: 30, unit: "kg", pickupLocation: "Olympic, Kibera", area: "Kibera", status: "Completed", createdAt: daysFromNow(-15) },
       ])
       .returning({ id: s.foodNeeds.id });
-    await tx.insert(s.foodNeedPledges).values({ foodNeedId: pledged.id, donorId: brian.id, pickupLocation: "South B, Nairobi", pickupDate: day(2), contactPhone: "0722 111222" });
+    await tx.insert(s.foodNeedPledges).values([
+      { foodNeedId: pledged.id, donorId: brian.id, quantity: 20, pickupLocation: "South B, Nairobi", pickupDate: day(2), contactPhone: "0722 111222" },
+      { foodNeedId: delivered.id, donorId: amina.id, quantity: 30, pickupLocation: "Westlands, Nairobi", pickupDate: day(-13), contactPhone: "0712 345678", receivedAt: daysFromNow(-13) },
+    ]);
 
     await tx.insert(s.feedback).values([
       { userId: amina.id, category: "Compliment", rating: 5, comment: "Pickup was quick and the charity was lovely." },
@@ -152,6 +156,7 @@ async function seedBulk(tx: Tx, adminId: number, passwordHash: string, accessKey
   const businesses = ["Bakery", "Supermarket", "Hotel", "Restaurant", "Caterers", "Grocers", "Butchery", "Cafe"];
   const areas = ["Westlands", "Kilimani", "Lavington", "South B", "South C", "Karen", "Kasarani", "Embakasi", "Eastleigh", "Parklands", "Langata", "Ruaka", "Rongai", "Kileleshwa", "Upper Hill", "CBD", "Githurai", "Kawangware", "Mathare", "Kibera"];
   const place = () => `${pick(areas)}, Nairobi`;
+  const spot = () => { const area = pick(areas); return { pickupAddress: `${area}, Nairobi`, area }; };
   const phone = () => `07${int(10, 99)} ${int(100000, 999999)}`;
   const foods: Record<string, string[]> = {
     Cereals: ["Rice", "Maize flour", "Wheat flour", "Oats"], Vegetables: ["Sukuma wiki", "Cabbages", "Tomatoes", "Carrots", "Onions"],
@@ -176,7 +181,7 @@ async function seedBulk(tx: Tx, adminId: number, passwordHash: string, accessKey
 
   await insert(s.charityProfiles, charities.map((c, i) => {
     const address = place();
-    return { userId: c.id, registrationNumber: `NB-${2015 + (i % 10)}-${String(1000 + i)}`, institutionType: INSTITUTION_TYPES[i % 3], address, contact: phone(), description: `Supports ${int(30, 400)} people in ${address.split(",")[0]}.`, ...(i < 20 ? { verifiedAt: daysFromNow(-int(30, 300)) } : {}) };
+    return { userId: c.id, registrationNumber: `NB-${2015 + (i % 10)}-${String(1000 + i)}`, institutionType: INSTITUTION_TYPES[i % 3], address, area: address.split(",")[0], contact: phone(), description: `Supports ${int(30, 400)} people in ${address.split(",")[0]}.`, ...(i < 20 ? { verifiedAt: daysFromNow(-int(30, 300)) } : {}) };
   }));
   const verification = (c: { id: number }, status: "approved" | "pending" | "rejected", ago: number) => ({
     charityId: c.id, address: place(), contact: phone(), description: "Registered charity serving Nairobi residents.", taxDocKey: `seed/${c.id}-tax.pdf`, incorporationDocKey: `seed/${c.id}-inc.pdf`, status, submittedAt: daysFromNow(-ago),
@@ -187,11 +192,11 @@ async function seedBulk(tx: Tx, adminId: number, passwordHash: string, accessKey
   // 700 offers over the past year; old ones are settled, recent ones still open
   const offers = Array.from({ length: 700 }, () => {
     const age = int(0, 365), category = pick(FOOD_CATEGORIES), created = daysFromNow(-age - Math.random());
-    const status = age > 10 ? (chance(0.75) ? "Completed" : chance(0.6) ? "Denied" : "Pending") : pick(["Pending", "Pending", "Scheduled", "Completed", "Denied"] as const);
+    const status = age > 10 ? (chance(0.75) ? "Completed" : chance(0.6) ? "Denied" : "Expired") : pick(["Pending", "Pending", "Scheduled", "Completed", "Denied"] as const);
     const pickupAt = daysFromNow(-age + int(1, 3) + 0.4);
     return {
       donorId: pick(activeDonors).id, charityId: pick(verified).id, foodType: category, description: `${pick(foods[category])} - ${pick(["surplus stock", "end of day", "near expiry", "event leftovers", "overstock"])}`,
-      quantity: int(2, 200), unit: pick(UNITS), expiry: day(-age + int(1, 30)), pickupAddress: place(), status, createdAt: created,
+      quantity: int(2, 200), unit: pick(UNITS), expiry: day(-age + int(1, 30)), ...spot(), status, createdAt: created,
       ...(status === "Scheduled" ? { pickupAt, pickupCode: code() } : {}),
       ...(status === "Completed" ? { pickupAt, completedAt: pickupAt, peopleFed: int(5, 300) } : {}),
     };
@@ -199,19 +204,21 @@ async function seedBulk(tx: Tx, adminId: number, passwordHash: string, accessKey
   await insert(s.donorOffers, offers);
   const offerIds = await tx.select({ id: s.donorOffers.id, donorId: s.donorOffers.donorId, charityId: s.donorOffers.charityId, status: s.donorOffers.status }).from(s.donorOffers);
 
-  await insert(s.foodDonations, Array.from({ length: 300 }, () => {
-    const age = int(0, 365), category = pick(FOOD_CATEGORIES);
-    const status = age > 14 ? pick(["Delivered", "Delivered", "Delivered", "Cancelled"] as const) : pick(["Pending", "Scheduled", "Picked Up", "Delivered"] as const);
-    return { donorId: pick(activeDonors).id, category, description: pick(foods[category]), quantity: int(1, 150), unit: pick(UNITS), expiry: day(-age + int(2, 60)), pickupAddress: place(), status, createdAt: daysFromNow(-age), ...(status === "Pending" ? {} : { charityId: pick(verified).id }) };
+  // 300 open donations
+  await insert(s.donorOffers, Array.from({ length: 300 }, () => {
+    const age = int(0, 365), category = pick(FOOD_CATEGORIES), taken = age > 5 && chance(0.8), pickupAt = daysFromNow(-age + 1);
+    const expiry = day(-age + int(2, 60));
+    const status = taken ? "Completed" : expiry < day(0) ? "Expired" : "Pending";
+    return { donorId: pick(activeDonors).id, open: true, foodType: category, description: pick(foods[category]), quantity: int(1, 150), unit: pick(UNITS), expiry, ...spot(), createdAt: daysFromNow(-age), status: status as "Completed" | "Expired" | "Pending", ...(taken ? { charityId: pick(verified).id, pickupAt, completedAt: pickupAt, peopleFed: int(5, 200) } : {}) };
   }));
 
-  // 200 needs; Scheduled ones carry exactly one pledge
+  // 200 needs; Scheduled and Completed ones are covered by one pledge
   const needs = await tx.insert(s.foodNeeds).values(Array.from({ length: 200 }, () => {
     const age = int(0, 365), category = pick(FOOD_CATEGORIES);
-    return { charityId: pick(verified).id, foodItem: pick(foods[category]), quantity: int(5, 300), unit: pick(["kg", "l"] as const), pickupLocation: place(), urgent: chance(0.2), notes: chance(0.4) ? pick(["Running low this week", "For our weekend feeding programme", "Any amount helps", "Needed before school opens"]) : null,
+    return { charityId: pick(verified).id, foodItem: pick(foods[category]), quantity: int(5, 300), unit: pick(["kg", "l"] as const), pickupLocation: place(), area: pick(areas), urgent: chance(0.2), notes: chance(0.4) ? pick(["Running low this week", "For our weekend feeding programme", "Any amount helps", "Needed before school opens"]) : null,
       status: age > 20 ? pick(["Completed", "Completed", "Pending"] as const) : pick(["Pending", "Pending", "Scheduled"] as const), createdAt: daysFromNow(-age) };
-  })).returning({ id: s.foodNeeds.id, status: s.foodNeeds.status });
-  await insert(s.foodNeedPledges, needs.filter((n) => n.status === "Scheduled").map((n) => ({ foodNeedId: n.id, donorId: pick(activeDonors).id, pickupLocation: place(), pickupDate: day(int(1, 7)), contactPhone: phone() })));
+  })).returning({ id: s.foodNeeds.id, status: s.foodNeeds.status, quantity: s.foodNeeds.quantity, createdAt: s.foodNeeds.createdAt });
+  await insert(s.foodNeedPledges, needs.filter((n) => n.status !== "Pending").map((n) => ({ foodNeedId: n.id, donorId: pick(activeDonors).id, quantity: n.quantity, ...(n.status === "Completed" ? { receivedAt: n.createdAt } : {}), pickupLocation: place(), pickupDate: day(int(1, 7)), contactPhone: phone() })));
 
   const everyone = [...activeDonors, ...charities];
   await insert(s.feedback, Array.from({ length: 180 }, () => ({
@@ -230,5 +237,5 @@ async function seedBulk(tx: Tx, adminId: number, passwordHash: string, accessKey
     const o = pick(offerIds);
     return { userId: o.donorId, message: `Your offer #${o.id} is now ${o.status}.`, link: "/donor/donations", createdAt: daysFromNow(-int(0, 60)), ...(chance(0.6) ? { readAt: new Date() } : {}) };
   }));
-  console.log(`Bulk: 4 admins, ${donors.length} donors, ${charities.length} charities, ${offers.length} offers, 300 donations, ${needs.length} needs, 180 feedback, 40 cases, 300 notifications.`);
+  console.log(`Bulk: 4 admins, ${donors.length} donors, ${charities.length} charities, ${offers.length} direct offers, 300 open donations, ${needs.length} needs, 180 feedback, 40 cases, 300 notifications.`);
 }

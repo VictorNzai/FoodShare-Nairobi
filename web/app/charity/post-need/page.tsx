@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { charityProfiles } from "@/db/schema";
 import { requireRole } from "@/lib/session";
 import { NeedForm } from "./need-form";
 
@@ -7,6 +10,7 @@ export const metadata: Metadata = { title: "Post a Food Need" };
 
 export default async function PostFoodNeedPage() {
   const charity = await requireRole("charity");
+  const [profile] = await db.select({ area: charityProfiles.area }).from(charityProfiles).where(eq(charityProfiles.userId, charity.id));
   return (
     <>
       <div className="page-head">
@@ -17,7 +21,7 @@ export default async function PostFoodNeedPage() {
       </div>
       <div className="narrow">
         {charity.charityVerifiedAt ? (
-          <NeedForm />
+          <NeedForm area={profile?.area ?? ""} />
         ) : (
           <div className="panel card">
             <p className="alert alert--error" style={{ marginBottom: "1rem" }}>

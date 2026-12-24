@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { charityNeeds, charityOffers } from "@/db/queries/charity";
 import { StatusBadge } from "@/components/ui/status";
-import { formatQuantity } from "@/lib/format";
+import { formatQuantity, otherTotals, totalKg } from "@/lib/format";
 import { requireRole } from "@/lib/session";
 import { formatDay } from "@/lib/time";
 
@@ -12,13 +12,9 @@ export default async function CharityDashboard() {
   const charity = await requireRole("charity");
   const [needs, offers] = await Promise.all([charityNeeds(charity.id), charityOffers(charity.id)]);
 
-  const completedNeeds = needs.filter((n) => n.status === "Completed");
-  const completedOffers = offers.filter((o) => o.status === "Completed");
-  // Kilograms received: fulfilled needs plus collected offers measured in kg (or grams)
-  const kg = [...completedNeeds, ...completedOffers].reduce(
-    (sum, item) => sum + (item.unit === "kg" ? item.quantity : item.unit === "g" ? item.quantity / 1000 : 0),
-    0,
-  );
+  const arrived = needs.flatMap((n) => n.pledges.filter((p) => p.receivedAt).map((p) => ({ quantity: p.quantity, unit: n.unit, donorId: p.donorId })));
+  const received = [...arrived, ...offers.filter((o) => o.status === "Completed")];
+  const other = otherTotals(received);
   const activity = [
     ...needs.map((n) => ({ key: `need-${n.id}`, date: n.createdAt, type: "Request", food: n.foodItem, urgent: n.urgent, quantity: formatQuantity(n.quantity, n.unit), place: n.pickupLocation, notes: n.notes, status: n.status })),
     ...offers.map((o) => ({ key: `offer-${o.id}`, date: o.createdAt, type: "Donor Offer", food: o.foodType, urgent: false, quantity: formatQuantity(o.quantity, o.unit), place: o.pickupAddress ?? "-", notes: o.notes, status: o.status })),
@@ -50,11 +46,12 @@ export default async function CharityDashboard() {
           </Link>
           <div className="stat">
             <span className="stat-label">Total Donations Received</span>
-            <span className="stat-value">{formatQuantity(Math.round(kg * 100) / 100, "kg")}</span>
+            <span className="stat-value">{formatQuantity(totalKg(received), "kg")}</span>
+            {other ? <span className="cell-sub">and {other}</span> : null}
           </div>
           <div className="stat">
             <span className="stat-label">Total Benefactors</span>
-            <span className="stat-value">{completedNeeds.length + completedOffers.length}</span>
+            <span className="stat-value">{new Set(received.map((r) => r.donorId)).size}</span>
           </div>
         </div>
         <div className="panel card">

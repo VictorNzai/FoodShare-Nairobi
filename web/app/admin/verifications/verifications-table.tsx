@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { reviewVerification } from "@/app/actions/admin";
-import { confirmDialog } from "@/components/ui/dialogs";
+import { formDialog } from "@/components/ui/dialogs";
 import { useAction } from "@/components/ui/form";
 import { NoteRow } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status";
 import { formatDay } from "@/lib/time";
 
-type Row = { id: number; charityName: string; charityEmail: string; address: string; contact: string; description: string; status: string; submittedAt: string };
+type Row = { id: number; charityName: string; charityEmail: string; address: string; contact: string; description: string; status: string; rejectionReason: string | null; submittedAt: string };
 
 export function VerificationsTable({ rows, initialStatus }: { rows: Row[]; initialStatus: string }) {
   const [status, setStatus] = useState(initialStatus);
@@ -17,8 +17,16 @@ export function VerificationsTable({ rows, initialStatus }: { rows: Row[]; initi
 
   const review = async (row: Row, decision: "approved" | "rejected") => {
     if (decision === "rejected") {
-      const sure = await confirmDialog(`${row.charityName} will be told their verification was not approved.`, { title: "Reject this request?", confirmLabel: "Reject", danger: true });
-      if (!sure) return;
+      const values = await formDialog(
+        `Reject ${row.charityName}?`,
+        <div className="field">
+          <label htmlFor="reject-reason">Reason (sent to the charity)</label>
+          <textarea id="reject-reason" name="reason" rows={4} className="input" required maxLength={1000} placeholder="e.g. The tax certificate has expired." />
+        </div>,
+        "Reject",
+      );
+      if (!values) return;
+      return action.run(() => reviewVerification(row.id, decision, values.reason));
     }
     action.run(() => reviewVerification(row.id, decision));
   };
@@ -75,6 +83,7 @@ export function VerificationsTable({ rows, initialStatus }: { rows: Row[]; initi
                   </td>
                   <td>
                     <StatusBadge status={r.status} />
+                    {r.rejectionReason ? <span className="cell-sub">{r.rejectionReason}</span> : null}
                   </td>
                   <td className="num">{formatDay(r.submittedAt)}</td>
                   <td>

@@ -14,7 +14,25 @@ const nextDay = (d: string) => {
   next.setUTCDate(next.getUTCDate() + 1);
   return day(next.toISOString().slice(0, 10));
 };
-const LOCAL_DAY = sql.raw(`to_char(created_at AT TIME ZONE 'Africa/Nairobi', 'YYYY-MM-DD')`);
+const localDay = (column: string) => sql.raw(`to_char(${column} AT TIME ZONE 'Africa/Nairobi', 'YYYY-MM-DD')`);
+
+/**
+ * Food that reached a charity, from both routes: collected offers and pledges
+ * the charity marked as arrived. A subquery to select FROM.
+ */
+export const RESCUED = sql`(
+  SELECT 'offer' AS source, id, donor_id, charity_id, food_type AS category, description, quantity, unit, people_fed,
+    coalesce(completed_at, updated_at) AS received_at
+  FROM donor_offers WHERE status = 'Completed'
+  UNION ALL
+  SELECT 'pledge', p.id, p.donor_id, n.charity_id, 'Charity request', n.food_item, p.quantity, n.unit, NULL, p.received_at
+  FROM food_need_pledges p JOIN food_needs n ON n.id = p.food_need_id WHERE p.received_at IS NOT NULL
+)`;
+// Kilograms, liters and pieces are never added together
+const TOTALS = sql`
+  coalesce(sum(CASE unit WHEN 'kg' THEN quantity WHEN 'g' THEN quantity / 1000 END), 0) AS total_kg,
+  coalesce(sum(quantity) FILTER (WHERE unit IN ('l', 'liters')), 0) AS total_liters,
+  coalesce(sum(quantity) FILTER (WHERE unit IN ('pieces', 'packs', 'other')), 0) AS total_items`;
 
 type Report = { filename: string; fields: string[]; rows: Record<string, unknown>[] };
 
@@ -22,7 +40,7 @@ async function rows(query: ReturnType<typeof sql>) {
   return (await db.execute(query)).rows as Record<string, unknown>[];
 }
 
-/** The CSV reports admins download, same columns and file names as before */
+/** The CSV reports admins download. "Offered" counts what donors posted; "rescued" what charities received. */
 export async function buildReport(type: ReportType, start: string, end: string): Promise<Report> {
   const from = day(start);
   const to = nextDay(end);
@@ -33,20 +51,21 @@ export async function buildReport(type: ReportType, start: string, end: string):
     case "donations":
       return {
         filename: `donation_trends_${range}.csv`,
-        fields: ["date", "total_donations", "total_quantity", "unique_donors"],
+        fields: ["date", "donations_offered", "unique_donors", "donations_collected"],
         rows: await rows(sql`
-          SELECT ${LOCAL_DAY} AS date, count(*) AS total_donations, sum(quantity) AS total_quantity, count(DISTINCT donor_id) AS unique_donors
-          FROM food_donations WHERE ${inRange("created_at")}
+          SELECT ${localDay("created_at")} AS date, count(*) AS donations_offered, count(DISTINCT donor_id) AS unique_donors,
+            count(*) FILTER (WHERE status = 'Completed') AS donations_collected
+          FROM donor_offers WHERE ${inRange("created_at")}
           GROUP BY 1 ORDER BY 1`),
       };
     case "category":
       return {
         filename: `donations_by_category_${range}.csv`,
-        fields: ["category", "unit", "count", "total_quantity"],
+        fields: ["category", "donations", "total_kg", "total_liters", "total_items"],
         rows: await rows(sql`
-          SELECT category, unit, count(*) AS count, sum(quantity) AS total_quantity
-          FROM food_donations WHERE ${inRange("created_at")}
-          GROUP BY category, unit ORDER BY count DESC`),
+          SELECT category, count(*) AS donations, ${TOTALS}
+          FROM ${RESCUED} r WHERE ${inRange("received_at")}
+          GROUP BY category ORDER BY donations DESC`),
       };
     case "users":
       // donations_count is donations made (donors) or offers received (charities)
@@ -56,7 +75,7 @@ export async function buildReport(type: ReportType, start: string, end: string):
         rows: await rows(sql`
           SELECT u.id, u.name, u.email, u.role AS type, u.status,
             CASE WHEN u.role = 'donor'
-              THEN (SELECT count(*) FROM food_donations f WHERE f.donor_id = u.id AND ${inRange("f.created_at")})
+              THEN (SELECT count(*) FROM donor_offers f WHERE f.donor_id = u.id AND ${inRange("f.created_at")})
               ELSE (SELECT count(*) FROM donor_offers o WHERE o.charity_id = u.id AND ${inRange("o.created_at")})
             END AS donations_count
           FROM users u WHERE u.role IN ('donor', 'charity')
@@ -65,11 +84,12 @@ export async function buildReport(type: ReportType, start: string, end: string):
     case "food":
       return {
         filename: `food_rescued_${range}.csv`,
-        fields: ["id", "donor_id", "category", "description", "quantity", "unit", "expiry", "pickup_address", "notes", "status", "created_at", "updated_at"],
+        fields: ["received_on", "source", "id", "donor", "charity", "category", "description", "quantity", "unit", "people_fed"],
         rows: await rows(sql`
-          SELECT id, donor_id, category, description, quantity, unit, expiry, pickup_address, notes, status, created_at, updated_at
-          FROM food_donations WHERE ${inRange("created_at")}
-          ORDER BY created_at DESC`),
+          SELECT ${localDay("r.received_at")} AS received_on, r.source, r.id, d.name AS donor, c.name AS charity, r.category, r.description, r.quantity, r.unit, r.people_fed
+          FROM ${RESCUED} r JOIN users d ON d.id = r.donor_id JOIN users c ON c.id = r.charity_id
+          WHERE ${inRange("r.received_at")}
+          ORDER BY r.received_at DESC`),
       };
     case "feedback":
       return {
@@ -92,17 +112,17 @@ export async function buildReport(type: ReportType, start: string, end: string):
           ORDER BY v.submitted_at DESC`),
       };
     case "top":
-      // The 20 busiest donors and the 20 busiest charities in the range
+      // The 20 donors who gave most often and the 20 charities who received most often in the range
       return {
         filename: `top_donors_charities_${range}.csv`,
         fields: ["id", "name", "type", "total_donations"],
         rows: await rows(sql`
           (SELECT u.id, u.name, 'donor' AS type, count(f.id) AS total_donations
-           FROM users u LEFT JOIN food_donations f ON f.donor_id = u.id AND ${inRange("f.created_at")}
+           FROM users u LEFT JOIN ${RESCUED} f ON f.donor_id = u.id AND ${inRange("f.received_at")}
            WHERE u.role = 'donor' GROUP BY u.id ORDER BY total_donations DESC LIMIT 20)
           UNION ALL
           (SELECT u.id, u.name, 'charity' AS type, count(o.id) AS total_donations
-           FROM users u LEFT JOIN donor_offers o ON o.charity_id = u.id AND ${inRange("o.created_at")}
+           FROM users u LEFT JOIN ${RESCUED} o ON o.charity_id = u.id AND ${inRange("o.received_at")}
            WHERE u.role = 'charity' GROUP BY u.id ORDER BY total_donations DESC LIMIT 20)`),
       };
   }

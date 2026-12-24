@@ -36,7 +36,8 @@ export default async function RequestDetailsPage({ params }: { params: Promise<{
           {need.foodItem} {need.urgent ? <StatusBadge status="Urgent" /> : null}
         </h2>
         <p>
-          Quantity: <strong>{formatQuantity(need.quantity, need.unit)}</strong>
+          Still needed: <strong>{formatQuantity(need.remaining, need.unit)}</strong>
+          {need.remaining < need.quantity ? ` of ${formatQuantity(need.quantity, need.unit)}` : ""}
         </p>
         <p>
           Pickup Location: <strong>{need.pickupLocation}</strong>
@@ -44,10 +45,10 @@ export default async function RequestDetailsPage({ params }: { params: Promise<{
         {need.notes ? <p>Notes: {need.notes}</p> : null}
         <div className="card-foot" style={{ justifyContent: "flex-start" }}>
           {need.status === "Pending" ? (
-            <PledgeButton needId={need.id} today={todayNairobi()} />
+            <PledgeButton needId={need.id} remaining={need.remaining} unit={need.unit} today={todayNairobi()} />
           ) : (
             <p className="muted">
-              <StatusBadge status={need.status} /> A donor has already pledged to fulfil this request.
+              <StatusBadge status={need.status} /> Donors have already covered this request.
             </p>
           )}
         </div>

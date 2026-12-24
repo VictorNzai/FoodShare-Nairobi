@@ -7,13 +7,23 @@ const user = process.env.EMAIL_USER;
 const pass = process.env.EMAIL_PASSWORD;
 const transport = user && pass ? nodemailer.createTransport({ service: "gmail", auth: { user, pass } }) : null;
 
-export async function sendEmail({ to, subject, html }: { to: string; subject: string; html: string }) {
+/** The site's address, for links in emails */
+export function appUrl() {
+  // Never build links from the Host header: it can be forged to send reset
+  // links to someone else's domain.
+  const url = process.env.APP_URL ?? (process.env.NODE_ENV === "production" ? null : "http://localhost:3000");
+  if (!url) throw new Error("APP_URL is not set");
+  return url.replace(/\/$/, "");
+}
+
+/** `bcc` is for announcements: recipients must not see each other's addresses */
+export async function sendEmail({ to, bcc, subject, html }: { to?: string; bcc?: string[]; subject: string; html: string }) {
   if (!transport) {
     if (process.env.NODE_ENV === "production") throw new Error("Email is not configured (EMAIL_USER, EMAIL_PASSWORD)");
-    console.info(`[email to ${to}] ${subject}\n${html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()}`);
+    console.info(`[email to ${to ?? bcc?.join(", ")}] ${subject}\n${html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()}`);
     return;
   }
-  await transport.sendMail({ from: `FoodShare Kenya <${user}>`, to, subject, html });
+  await transport.sendMail({ from: `FoodShare Nairobi <${user}>`, to: to ?? user, bcc, subject, html });
 }
 
 /** Send, but never fail the action that caused the email. */
@@ -43,7 +53,7 @@ export function emailLayout({ heading, body, button }: { heading: string; body: 
     : "";
   return `<div style="margin:0;padding:24px 12px;background:#232a1a;font-family:Arial,Helvetica,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;">
-    <tr><td style="padding:4px 8px 16px;color:#f0eddc;font-size:18px;font-weight:bold;">FoodShare Kenya</td></tr>
+    <tr><td style="padding:4px 8px 16px;color:#f0eddc;font-size:18px;font-weight:bold;">FoodShare Nairobi</td></tr>
     <tr><td style="background:#f0eddc;border-radius:24px;padding:32px 28px;color:#1d2415;font-size:15px;line-height:1.6;">
       <h1 style="margin:0 0 16px;font-size:22px;line-height:1.2;text-transform:uppercase;color:#1d2415;">${escapeHtml(heading)}</h1>
       ${body}
@@ -67,6 +77,15 @@ export function emailDetails(rows: Array<[string, unknown]>) {
 const p = (text: string) => `<p style="margin:0 0 12px;">${text}</p>`;
 
 export const emails = {
+  /** A plain update: one message and a button to the page it is about */
+  update: (subject: string, message: string, link: string | null) => ({
+    subject: `${subject} - FoodShare Nairobi`,
+    html: emailLayout({
+      heading: subject,
+      body: p(escapeHtml(message)),
+      button: { label: "Open FoodShare", url: `${appUrl()}${link ?? "/login"}` },
+    }),
+  }),
   passwordReset: (link: string) => ({
     subject: "Password Reset - FoodShare",
     html: emailLayout({
@@ -94,7 +113,7 @@ export const emails = {
       body:
         p(`Dear <b>${escapeHtml(name)}</b>,`) +
         p("Congratulations! Your information has been reviewed and <b>approved</b> by our admin team.") +
-        p("You now have access to more features, including posting food donations and connecting with donors.") +
+        p("You now have access to more features, including posting food needs, claiming open donations and connecting with donors.") +
         p("Thank you for joining FoodShare Nairobi and making a difference in our community!") +
         `<p style="margin:0;">Best regards,<br>FoodShare Nairobi Team</p>`,
     }),
@@ -116,7 +135,7 @@ export const emails = {
         `<p style="margin:0;">Thank you for using FoodShare Nairobi!</p>`,
     }),
   }),
-  pledgeReceived: (name: string, pledge: { pickupLocation: string; pickupDate: string; contactPhone: string; notes?: string | null }) => ({
+  pledgeReceived: (name: string, pledge: { quantity: string; pickupLocation: string; pickupDate: string; contactPhone: string; notes?: string | null }) => ({
     subject: "A Donor Has Pledged to Fulfill Your Food Request!",
     html: emailLayout({
       heading: "A donor has pledged to fulfill your request",
@@ -124,6 +143,7 @@ export const emails = {
         p(`Dear ${escapeHtml(name)},`) +
         `<p style="margin:0;">Good news! A donor has pledged to fulfill your food request. Here are the details:</p>` +
         emailDetails([
+          ["Quantity", pledge.quantity],
           ["Pickup Location", pledge.pickupLocation],
           ["Date of Pickup", pledge.pickupDate],
           ["Contact Phone", pledge.contactPhone],

@@ -4,3 +4,6 @@ export type ActionResult = { ok: true; message?: string } | { ok: false; error: 
 
 export const ok = (message?: string): ActionResult => ({ ok: true, message });
 export const fail = (error: string): ActionResult => ({ ok: false, error });
+
+/** In the login error for a banned account; the login form offers an appeal when it sees this */
+export const BANNED = "has been banned";

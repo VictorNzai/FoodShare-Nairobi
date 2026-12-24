@@ -19,6 +19,7 @@ export default async function VerificationsPage({ searchParams }: { searchParams
       contact: charityVerifications.contact,
       description: charityVerifications.description,
       status: charityVerifications.status,
+      rejectionReason: charityVerifications.rejectionReason,
       submittedAt: charityVerifications.submittedAt,
     })
     .from(charityVerifications)

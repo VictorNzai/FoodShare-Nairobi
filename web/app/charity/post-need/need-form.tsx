@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { postFoodNeed } from "@/app/actions/charity";
+import { AreaField } from "@/components/ui/area";
 import { PillSubmit, useSubmit } from "@/components/ui/form";
 import { FOODS } from "@/lib/foods";
 
 const ALL_FOODS = [...new Set(Object.values(FOODS).flat())].sort();
 
-export function NeedForm() {
+export function NeedForm({ area }: { area: string }) {
   const [posted, setPosted] = useState(false);
   const { pending, onSubmit } = useSubmit(postFoodNeed, {
     onSuccess: (_, form) => {
@@ -58,9 +59,12 @@ export function NeedForm() {
           </select>
         </div>
       </div>
-      <div className="field">
-        <label htmlFor="pickupLocation">Pickup Location</label>
-        <input type="text" id="pickupLocation" name="pickupLocation" className="input" required maxLength={200} />
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="pickupLocation">Pickup Location</label>
+          <input type="text" id="pickupLocation" name="pickupLocation" className="input" required maxLength={200} />
+        </div>
+        <AreaField id="need-area" defaultValue={area} />
       </div>
       <div className="field">
         <label>

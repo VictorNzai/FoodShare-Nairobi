@@ -48,14 +48,9 @@ Changes from the original plan, decided while building:
 
 Left to do (phase 8):
 
-1. Create the Vercel project with root directory `web`, region `cle1`, and
-   the env vars from `neon env pull` for the production branch, plus
-   `APP_URL`, `EMAIL_USER` and `EMAIL_PASSWORD`. Vercel reserves `AWS_*`
-   names, so set the storage keys as `STORAGE_ACCESS_KEY_ID`,
-   `STORAGE_SECRET_ACCESS_KEY`, `STORAGE_ENDPOINT_URL_S3` and `STORAGE_REGION`.
-2. Run `npm run db:migrate` against the production branch, then
-   `npm run create-admin`.
-3. Point the domain at Vercel; retire Netlify and Render.
+1. Set `EMAIL_USER` and `EMAIL_PASSWORD` in Vercel (the project, database and
+   admin account are done, 22 December 2026).
+2. Retire Netlify, Render and the old Vercel project.
 
 ## 1. Summary
 

@@ -64,13 +64,13 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
     <div className="app">
       <div className="app-topbar">
         <MenuButton />
-        <span className="app-logo">FoodShare Kenya</span>
+        <span className="app-logo">FoodShare Nairobi</span>
       </div>
       <Overlay />
       <aside className="app-sidebar" id="appSidebar">
         <Link href="/" className="app-logo">
           <Logo />
-          <span>FoodShare Kenya</span>
+          <span>FoodShare Nairobi</span>
         </Link>
         <div className="app-role">{nav.label}</div>
         <ShellNav label={nav.label} items={nav.items} alertOn={alertOn} />

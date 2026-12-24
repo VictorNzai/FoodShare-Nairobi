@@ -1,20 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { donorActivity, donorImpact } from "@/db/queries/donor";
+import { donorActivity, donorImpact, donorPledges } from "@/db/queries/donor";
 import { openNeeds } from "@/db/queries/needs";
 import { DonationsTable } from "@/components/donor/donations-table";
 import { StatusBadge } from "@/components/ui/status";
 import { formatQuantity } from "@/lib/format";
 import { requireRole } from "@/lib/session";
-import { formatDay } from "@/lib/time";
-import { DONATION_STATUSES } from "@/lib/validation";
+import { formatDay, todayNairobi } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Donor Dashboard" };
 
 export default async function DonorDashboard() {
   const donor = await requireRole("donor");
-  const [activity, needs] = await Promise.all([donorActivity(donor.id), openNeeds()]);
-  const impact = donorImpact(activity);
+  const [activity, pledges, needs] = await Promise.all([donorActivity(donor.id), donorPledges(donor.id), openNeeds()]);
+  const impact = donorImpact(activity, pledges);
 
   return (
     <>
@@ -43,8 +42,9 @@ export default async function DonorDashboard() {
             <span className="stat-value">{impact.active}</span>
           </Link>
           <div className="stat">
-            <span className="stat-label">Total Food Donated</span>
-            <span className="stat-value">{formatQuantity(impact.totalDonated)}</span>
+            <span className="stat-label">Food Donated</span>
+            <span className="stat-value">{formatQuantity(impact.kg, "kg")}</span>
+            {impact.other ? <span className="cell-sub">and {impact.other}</span> : null}
           </div>
           <div className="stat">
             <span className="stat-label">Charities Helped</span>
@@ -56,7 +56,7 @@ export default async function DonorDashboard() {
           </Link>
         </div>
 
-        <DonationsTable title="Active Donations" rows={activity} statuses={[...DONATION_STATUSES]} />
+        <DonationsTable title="Active Donations" rows={activity.filter((a) => a.status === "Pending" || a.status === "Scheduled")} statuses={["Pending", "Scheduled"]} today={todayNairobi()} empty="No active donations." />
 
         <div className="panel card">
           <div className="card-head">
@@ -69,7 +69,7 @@ export default async function DonorDashboard() {
                   <tr>
                     <th>Charity</th>
                     <th>Food Item</th>
-                    <th>Quantity</th>
+                    <th>Still Needed</th>
                     <th>Pickup Location</th>
                     <th>Date Posted</th>
                     <th>Notes</th>
@@ -83,7 +83,7 @@ export default async function DonorDashboard() {
                       <td>
                         {need.foodItem} {need.urgent ? <StatusBadge status="Urgent" /> : null}
                       </td>
-                      <td className="num">{formatQuantity(need.quantity, need.unit)}</td>
+                      <td className="num">{formatQuantity(need.remaining, need.unit)}</td>
                       <td>{need.pickupLocation}</td>
                       <td className="num">{formatDay(need.createdAt)}</td>
                       <td>{need.notes}</td>

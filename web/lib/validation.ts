@@ -26,7 +26,15 @@ export const FEEDBACK_CATEGORIES = [
   "Other",
 ] as const;
 export const CASE_STATUSES = ["Open", "In Review", "Resolved", "Dismissed"] as const;
-export const DONATION_STATUSES = ["Pending", "Scheduled", "Picked Up", "Delivered", "Cancelled"] as const;
+export const OFFER_STATUSES = ["Pending", "Scheduled", "Completed", "Denied", "Cancelled", "Expired"] as const;
+// Parts of Nairobi, for matching food with someone nearby
+export const AREAS = [
+  "CBD", "Dagoretti", "Eastleigh", "Embakasi", "Githurai", "Kahawa", "Karen", "Kasarani", "Kawangware", "Kayole",
+  "Kibera", "Kileleshwa", "Kilimani", "Langata", "Lavington", "Mathare", "Mukuru", "Parklands", "Rongai", "Roysambu",
+  "Ruaka", "Ruaraka", "South B", "South C", "Umoja", "Upper Hill", "Westlands", "Other",
+] as const;
+// Index is the day number: 0 is Sunday
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 const text = (label: string, max = 200) =>
   z
@@ -62,8 +70,12 @@ const phone = z
 
 const positiveQuantity = z.coerce
   .number({ error: "Quantity must be a number." })
-  .positive("Quantity must be more than 0.")
-  .max(99_999_999, "Quantity is too large.");
+  .min(0.01, "Quantity must be more than 0.")
+  .max(99_999_999, "Quantity is too large.")
+  // Stored with two decimals, so round here and not in the database
+  .transform((n) => Math.round(n * 100) / 100);
+
+const area = z.enum(AREAS, { error: "Choose an area." });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date.");
 const notPast = (label: string) =>
@@ -117,31 +129,32 @@ export const resetPasswordSchema = matching(
   }),
 );
 
-const foodFields = {
+/** Food offered to one charity, or to every verified charity when no charity is given */
+export const offerSchema = z.object({
+  charityId: z
+    .string()
+    .optional()
+    .transform((v) => (v ? Number(v) : null))
+    .pipe(z.number().int().positive().nullable()),
+  foodType: z.enum(FOOD_CATEGORIES, { error: "Select a category." }),
   description: text("Food description"),
   quantity: positiveQuantity,
   unit: z.enum(UNITS, { error: "Choose a unit." }),
   expiry: notPast("Expiry date"),
   pickupAddress: text("Pickup address"),
+  area,
   notes: optionalText(),
-};
-
-export const offerSchema = z.object({
-  charityId: z.coerce.number().int().positive(),
-  foodType: z.enum(FOOD_CATEGORIES, { error: "Select a category." }),
-  ...foodFields,
 });
 
-export const donationSchema = z.object({
-  category: z.enum(FOOD_CATEGORIES, { error: "Select a category." }),
-  ...foodFields,
-});
+/** The ticked days of "repeat this donation"; none means once */
+export const weekdaysSchema = z.array(z.coerce.number().int().min(0).max(6)).max(7);
 
 export const foodNeedSchema = z.object({
   foodItem: text("Food item"),
   quantity: positiveQuantity,
   unit: z.enum(NEED_UNITS),
   pickupLocation: text("Pickup location"),
+  area,
   urgent: z
     .string()
     .optional()
@@ -151,6 +164,7 @@ export const foodNeedSchema = z.object({
 
 export const pledgeSchema = z.object({
   needId: z.coerce.number().int().positive(),
+  quantity: positiveQuantity,
   pickupLocation: text("Pickup location"),
   pickupDate: notPast("Date of pickup"),
   contactPhone: phone,
@@ -162,15 +176,26 @@ export const acceptOfferSchema = z.object({
   pickupAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Choose a pickup date and time."),
 });
 
+const peopleFed = z
+  .string()
+  .optional()
+  .transform((v) => (v ? Number.parseInt(v, 10) : null))
+  .pipe(z.number().int().min(0, "People fed cannot be negative.").max(1_000_000).nullable());
+
 export const confirmPickupSchema = z.object({
   offerId: z.coerce.number().int().positive(),
   code: z.string().trim().max(6).optional().default(""),
-  peopleFed: z
-    .string()
-    .optional()
-    .transform((v) => (v ? Number.parseInt(v, 10) : null))
-    .pipe(z.number().int().min(0, "People fed cannot be negative.").max(1_000_000).nullable()),
+  peopleFed,
 });
+
+/** An admin settles a pickup the two sides could not finish themselves */
+export const resolvePickupSchema = z.object({
+  offerId: z.coerce.number().int().positive(),
+  outcome: z.enum(["Completed", "Cancelled"]),
+  peopleFed,
+});
+
+export const rejectionReasonSchema = text("Reason", 1000);
 
 export const feedbackSchema = z.object({
   category: z.enum(FEEDBACK_CATEGORIES).default("General"),
@@ -192,6 +217,14 @@ export const caseSchema = z.object({
   description: text("Description", 2000),
 });
 
+/** A banned user cannot log in, so they appeal from the login page */
+export const banAppealSchema = z.object({
+  role: z.enum(["donor", "charity"]),
+  email,
+  password: z.string().min(1).max(200),
+  description: text("Appeal", 2000),
+});
+
 export const caseUpdateSchema = z.object({
   caseId: z.coerce.number().int().positive(),
   status: z.enum(CASE_STATUSES),
@@ -211,6 +244,7 @@ export const donorProfileSchema = z.object({
 export const charityProfileSchema = z.object({
   name: text("Organization name", 150),
   address: text("Address"),
+  area,
   contact: text("Contact"),
   description: text("Description", 2000),
 });

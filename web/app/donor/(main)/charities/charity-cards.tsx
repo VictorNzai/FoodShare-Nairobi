@@ -2,33 +2,41 @@
 
 import { useState } from "react";
 import { createOffer } from "@/app/actions/donor";
+import { AreaFilter, inArea } from "@/components/ui/area";
 import { FoodFields } from "@/components/donor/food-fields";
 import { Modal } from "@/components/ui/dialogs";
 import { useSubmit } from "@/components/ui/form";
 
-type Charity = { id: number; name: string; email: string; phone: string | null; reg: string; address: string | null; institutionType: string };
+type Charity = { id: number; name: string; email: string; phone: string | null; reg: string; address: string | null; area: string | null; institutionType: string };
 
 export function CharityCards({ charities, today }: { charities: Charity[]; today: string }) {
   const [selected, setSelected] = useState<Charity | null>(null);
+  const [area, setArea] = useState("");
   const [offering, setOffering] = useState(false);
   const [error, setError] = useState("");
   // Remount the form after an offer so every field, the date picker too, starts empty
   const [round, setRound] = useState(0);
+  const closeOffer = () => {
+    setOffering(false);
+    setSelected(null);
+  };
   const { pending, onSubmit } = useSubmit(createOffer, {
     onSuccess: () => {
       setRound((r) => r + 1);
-      setOffering(false);
+      closeOffer();
     },
     onError: setError,
   });
 
   return (
     <>
+      <AreaFilter items={charities} value={area} onChange={setArea} />
       <div className="card-grid">
-        {charities.map((c) => (
+        {inArea(charities, area).map((c) => (
           <div key={c.id} className="panel card card--stack">
             <h2 className="card-heading">{c.name}</h2>
             <p className="muted">Reg: {c.reg}</p>
+            {c.area ? <p className="muted">{c.area}</p> : null}
             <p className="muted">{c.email}</p>
             <p className="muted">{c.phone}</p>
             <div className="card-foot">
@@ -40,7 +48,7 @@ export function CharityCards({ charities, today }: { charities: Charity[]; today
         ))}
       </div>
 
-      <Modal open={selected !== null && !offering} onClose={() => !offering && setSelected(null)} title={selected?.name ?? ""}>
+      <Modal open={selected !== null && !offering} onClose={() => setSelected(null)} title={selected?.name ?? ""}>
         <dl className="detail-list">
           <dt>Type</dt>
           <dd>{selected?.institutionType}</dd>
@@ -73,10 +81,7 @@ export function CharityCards({ charities, today }: { charities: Charity[]; today
 
       <Modal
         open={offering}
-        onClose={() => {
-          setOffering(false);
-          setSelected(null);
-        }}
+        onClose={closeOffer}
         title="Offer Food to Charity"
         className="dialog dialog--form"
       >
@@ -85,12 +90,12 @@ export function CharityCards({ charities, today }: { charities: Charity[]; today
           <p className="muted" style={{ marginBottom: "1rem" }}>
             Charity: <strong>{selected?.name}</strong>
           </p>
-          <FoodFields prefix="offer" categoryName="foodType" today={today} />
+          <FoodFields prefix="offer" today={today} />
           <div className={`alert${error ? " alert--error" : ""}`} role="alert">
             {error}
           </div>
           <div className="dialog-actions">
-            <button type="button" className="btn btn--quiet" onClick={() => setOffering(false)}>
+            <button type="button" className="btn btn--quiet" onClick={closeOffer}>
               Cancel
             </button>
             <button type="submit" className="btn btn--solid" disabled={pending}>

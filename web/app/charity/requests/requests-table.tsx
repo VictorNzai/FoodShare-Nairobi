@@ -1,50 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { cancelFoodNeed, markNeedArrived } from "@/app/actions/charity";
+import { closeFoodNeed, dropPledge, markPledgeReceived } from "@/app/actions/charity";
 import type { CharityNeed } from "@/db/queries/charity";
 import { confirmDialog, Modal } from "@/components/ui/dialogs";
 import { useAction } from "@/components/ui/form";
 import { NoteRow } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status";
-import { formatQuantity } from "@/lib/format";
+import { formatQuantity, withArea } from "@/lib/format";
 import { formatDay } from "@/lib/time";
 
 export function RequestsTable({ needs }: { needs: CharityNeed[] }) {
   const [shownId, setShownId] = useState<number | null>(null);
   const shown = needs.find((n) => n.id === shownId) ?? null;
   const action = useAction();
+  const close = () => setShownId(null);
 
-  const cancel = async (id: number) => {
-    const sure = await confirmDialog("This cannot be undone and the request will be permanently removed.", {
-      title: "Cancel this request?",
-      confirmLabel: "Cancel request",
-      danger: true,
-    });
-    if (sure) action.run(() => cancelFoodNeed(id), () => setShownId(null));
+  // The confirm dialog opens on top of the details dialog
+  const closeNeed = async (n: CharityNeed) => {
+    const partly = n.pledges.some((p) => p.receivedAt);
+    const sure = await confirmDialog(
+      `${partly ? "It is kept as completed with what you received." : "It is permanently removed."} Donors who have not delivered yet are told.`,
+      { title: "Close this request?", confirmLabel: "Close request", danger: true },
+    );
+    if (sure) action.run(() => closeFoodNeed(n.id), close);
   };
-
-  const details: Array<[string, React.ReactNode]> = shown
-    ? [
-        ["Food Item", shown.foodItem],
-        ["Quantity", formatQuantity(shown.quantity, shown.unit)],
-        ["Pickup Location", shown.pickupLocation],
-        ["Notes", shown.notes || "-"],
-        ["Urgent", shown.urgent ? "Yes" : "No"],
-        ["Date Posted", formatDay(shown.createdAt)],
-        ["Status", <StatusBadge key="s" status={shown.status} />],
-        // The pledge, once a donor has made one
-        ...(shown.donorName
-          ? ([
-              ["Donor", shown.donorName],
-              ["Donor Pickup Location", shown.pledgeLocation],
-              ["Pickup Date", formatDay(shown.pledgeDate)],
-              ["Contact Phone", shown.pledgePhone],
-              ["Donor Notes", shown.pledgeNotes || "-"],
-            ] as Array<[string, React.ReactNode]>)
-          : []),
-      ]
-    : [];
+  const drop = async (id: number) => {
+    const sure = await confirmDialog("The donor is told, and other donors can cover this part.", { title: "Remove this pledge?", confirmLabel: "Remove", danger: true });
+    if (sure) action.run(() => dropPledge(id));
+  };
 
   return (
     <div className="panel card">
@@ -69,7 +53,10 @@ export function RequestsTable({ needs }: { needs: CharityNeed[] }) {
                   <td>
                     {n.foodItem} {n.urgent ? <StatusBadge status="Urgent" /> : null}
                   </td>
-                  <td className="num">{formatQuantity(n.quantity, n.unit)}</td>
+                  <td className="num">
+                    {formatQuantity(n.quantity, n.unit)}
+                    {n.pledges.length ? <span className="cell-sub">{formatQuantity(n.pledged, n.unit)} pledged</span> : null}
+                  </td>
                   <td>{n.pickupLocation}</td>
                   <td>{n.notes}</td>
                   <td>
@@ -81,8 +68,8 @@ export function RequestsTable({ needs }: { needs: CharityNeed[] }) {
                         View Details
                       </button>
                       {n.status === "Completed" ? null : (
-                        <button type="button" className="btn btn--danger" disabled={action.pending} onClick={() => cancel(n.id)}>
-                          Cancel
+                        <button type="button" className="btn btn--danger" disabled={action.pending} onClick={() => closeNeed(n)}>
+                          Close
                         </button>
                       )}
                     </div>
@@ -96,32 +83,67 @@ export function RequestsTable({ needs }: { needs: CharityNeed[] }) {
         </table>
       </div>
 
-      <Modal open={shown !== null} onClose={() => setShownId(null)} title="Request Details">
-        <dl className="detail-list">
-          {details.map(([label, value]) => (
-            <Pair key={label} label={label} value={value} />
-          ))}
-        </dl>
+      <Modal open={shown !== null} onClose={close} title="Request Details">
+        {shown ? (
+          <>
+            <dl className="detail-list">
+              <dt>Food Item</dt>
+              <dd>{shown.foodItem}</dd>
+              <dt>Quantity</dt>
+              <dd>
+                {formatQuantity(shown.quantity, shown.unit)} ({formatQuantity(shown.pledged, shown.unit)} pledged)
+              </dd>
+              <dt>Pickup Location</dt>
+              <dd>{withArea(shown.pickupLocation, shown.area)}</dd>
+              <dt>Notes</dt>
+              <dd>{shown.notes || "-"}</dd>
+              <dt>Urgent</dt>
+              <dd>{shown.urgent ? "Yes" : "No"}</dd>
+              <dt>Date Posted</dt>
+              <dd>{formatDay(shown.createdAt)}</dd>
+              <dt>Status</dt>
+              <dd>
+                <StatusBadge status={shown.status} />
+              </dd>
+            </dl>
+            <h3 className="card-title" style={{ margin: "1.25rem 0 0.75rem" }}>
+              Pledges
+            </h3>
+            <ul className="inbox">
+              {shown.pledges.length ? (
+                shown.pledges.map((p) => (
+                  <li key={p.id}>
+                    <div>
+                      <strong>{p.donorName}</strong> · {formatQuantity(p.quantity, shown.unit)} <StatusBadge status={p.receivedAt ? "Received" : "Pledged"} />
+                    </div>
+                    <div>
+                      From {p.location} on {formatDay(p.date)} · {p.phone}
+                    </div>
+                    {p.notes ? <div>{p.notes}</div> : null}
+                    {p.receivedAt || shown.status === "Completed" ? null : (
+                      <div className="btn-row">
+                        <button type="button" className="btn btn--solid" disabled={action.pending} onClick={() => action.run(() => markPledgeReceived(p.id))}>
+                          Arrived
+                        </button>
+                        <button type="button" className="btn btn--danger" disabled={action.pending} onClick={() => drop(p.id)}>
+                          Not Coming
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))
+              ) : (
+                <li className="muted">No donor has pledged yet.</li>
+              )}
+            </ul>
+          </>
+        ) : null}
         <div className="dialog-actions">
-          <button type="button" className="btn btn--quiet" onClick={() => setShownId(null)}>
-            Close
+          <button type="button" className="btn btn--quiet" onClick={close}>
+            Back
           </button>
-          {shown?.status === "Scheduled" ? (
-            <button type="button" className="btn btn--solid" disabled={action.pending} onClick={() => action.run(() => markNeedArrived(shown.id), () => setShownId(null))}>
-              Arrived
-            </button>
-          ) : null}
         </div>
       </Modal>
     </div>
-  );
-}
-
-function Pair({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </>
   );
 }

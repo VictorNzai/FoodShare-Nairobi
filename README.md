@@ -28,5 +28,5 @@ them emails are printed to the console in development. Production also needs
 
 ## Hosting
 
-The app is planned for Vercel, which serves both the pages and the server
-code, so Render and Netlify are no longer needed once it is live.
+The app runs on Vercel at https://foodshare-nairobi.vercel.app, which serves both
+the pages and the server code. Render and Netlify are no longer needed.

@@ -40,14 +40,7 @@ const quantity = () => numeric("quantity", { precision: 10, scale: 2, mode: "num
 export const userRole = pgEnum("user_role", ["donor", "charity", "admin"]);
 export const accountStatus = pgEnum("account_status", ["active", "banned"]);
 export const tokenPurpose = pgEnum("token_purpose", ["password_reset", "email_verification"]);
-export const offerStatus = pgEnum("offer_status", ["Pending", "Scheduled", "Completed", "Denied"]);
-export const donationStatus = pgEnum("donation_status", [
-  "Pending",
-  "Scheduled",
-  "Picked Up",
-  "Delivered",
-  "Cancelled",
-]);
+export const offerStatus = pgEnum("offer_status", ["Pending", "Scheduled", "Completed", "Denied", "Cancelled", "Expired"]);
 export const needStatus = pgEnum("need_status", ["Pending", "Scheduled", "Completed"]);
 export const verificationStatus = pgEnum("verification_status", ["pending", "approved", "rejected"]);
 export const caseKind = pgEnum("case_kind", ["complaint", "appeal"]);
@@ -89,6 +82,7 @@ export const charityProfiles = pgTable("charity_profiles", {
   registrationNumber: text("registration_number").notNull(),
   institutionType: text("institution_type").notNull(),
   address: text("address"),
+  area: text("area"),
   contact: text("contact"),
   description: text("description"),
   // Set when an admin approves the charity's documents
@@ -144,8 +138,9 @@ export const rateLimits = pgTable("rate_limits", {
 
 // ---- Food ----
 
-// A donor offers food to one charity; the charity accepts with a pickup time,
-// then confirms collection with the donor's pickup code.
+// Food a donor offers, to one charity or to all of them (open: charity_id stays
+// null until a charity claims it). The charity accepts with a pickup time, then
+// confirms collection with the donor's pickup code.
 export const donorOffers = pgTable(
   "donor_offers",
   {
@@ -153,15 +148,17 @@ export const donorOffers = pgTable(
     donorId: integer("donor_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    charityId: integer("charity_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    charityId: integer("charity_id").references(() => users.id, { onDelete: "cascade" }),
+    // Offered to every verified charity, not to a chosen one
+    open: boolean("open").notNull().default(false),
     foodType: text("food_type").notNull(),
     description: text("description").notNull(),
     quantity: quantity(),
     unit: text("unit").notNull(),
     expiry: date("expiry").notNull(),
     pickupAddress: text("pickup_address").notNull(),
+    // Part of Nairobi (lib/validation AREAS); shown before the address is shared
+    area: text("area"),
     notes: text("notes"),
     status: offerStatus("status").notNull().default("Pending"),
     pickupAt: timestamp("pickup_at", { withTimezone: true }),
@@ -170,6 +167,7 @@ export const donorOffers = pgTable(
     peopleFed: integer("people_fed"),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     expiryNotifiedAt: timestamp("expiry_notified_at", { withTimezone: true }),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -177,6 +175,8 @@ export const donorOffers = pgTable(
     index("donor_offers_donor_id_idx").on(t.donorId),
     index("donor_offers_charity_id_idx").on(t.charityId),
     index("donor_offers_status_idx").on(t.status),
+    check("donor_offers_direct_has_charity", sql`${t.open} OR ${t.charityId} IS NOT NULL`),
+    check("donor_offers_claimed_has_charity", sql`${t.status} NOT IN ('Scheduled', 'Completed') OR ${t.charityId} IS NOT NULL`),
     check("donor_offers_quantity_positive", sql`${t.quantity} > 0`),
     check("donor_offers_people_fed_nonneg", sql`${t.peopleFed} IS NULL OR ${t.peopleFed} >= 0`),
     check("donor_offers_pickup_code_format", sql`${t.pickupCode} IS NULL OR ${t.pickupCode} ~ '^[0-9]{6}$'`),
@@ -187,35 +187,43 @@ export const donorOffers = pgTable(
   ],
 );
 
-// A general donation, not addressed to a charity
-export const foodDonations = pgTable(
-  "food_donations",
+// A donation the donor repeats on chosen weekdays. The daily job turns each one
+// into an ordinary offer (see lib/daily.ts).
+export const recurringDonations = pgTable(
+  "recurring_donations",
   {
     id: id(),
     donorId: integer("donor_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    charityId: integer("charity_id").references(() => users.id, { onDelete: "set null" }),
-    category: text("category").notNull(),
+    // Null: offered to every verified charity
+    charityId: integer("charity_id").references(() => users.id, { onDelete: "cascade" }),
+    foodType: text("food_type").notNull(),
     description: text("description").notNull(),
     quantity: quantity(),
     unit: text("unit").notNull(),
-    expiry: date("expiry").notNull(),
+    // Days between posting and expiry
+    shelfLifeDays: integer("shelf_life_days").notNull(),
     pickupAddress: text("pickup_address").notNull(),
+    area: text("area"),
     notes: text("notes"),
-    status: donationStatus("status").notNull().default("Pending"),
+    // 0 is Sunday, 6 is Saturday, in Nairobi
+    weekdays: smallint("weekdays").array().notNull(),
+    // The last Nairobi day an offer was made, so a day never runs twice
+    lastRunOn: date("last_run_on"),
     createdAt: createdAt(),
-    updatedAt: updatedAt(),
   },
   (t) => [
-    index("food_donations_donor_id_idx").on(t.donorId),
-    index("food_donations_charity_id_idx").on(t.charityId),
-    index("food_donations_created_at_idx").on(t.createdAt),
-    check("food_donations_quantity_positive", sql`${t.quantity} > 0`),
+    index("recurring_donations_donor_id_idx").on(t.donorId),
+    index("recurring_donations_charity_id_idx").on(t.charityId),
+    check("recurring_donations_quantity_positive", sql`${t.quantity} > 0`),
+    check("recurring_donations_shelf_life_nonneg", sql`${t.shelfLifeDays} >= 0`),
+    check("recurring_donations_has_weekday", sql`cardinality(${t.weekdays}) > 0`),
   ],
 );
 
-// What a charity needs; donors pledge to bring it
+// What a charity needs; donors pledge to bring some or all of it. Pending: more
+// is needed. Scheduled: fully pledged. Completed: received, or closed early.
 export const foodNeeds = pgTable(
   "food_needs",
   {
@@ -227,6 +235,7 @@ export const foodNeeds = pgTable(
     quantity: quantity(),
     unit: text("unit").notNull(),
     pickupLocation: text("pickup_location").notNull(),
+    area: text("area"),
     notes: text("notes"),
     urgent: boolean("urgent").notNull().default(false),
     status: needStatus("status").notNull().default("Pending"),
@@ -240,7 +249,7 @@ export const foodNeeds = pgTable(
   ],
 );
 
-// A donor's promise to fulfil a need. One per need.
+// A donor's promise to bring part of a need (or all of it)
 export const foodNeedPledges = pgTable(
   "food_need_pledges",
   {
@@ -251,6 +260,9 @@ export const foodNeedPledges = pgTable(
     donorId: integer("donor_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    quantity: quantity(),
+    // Set when the charity confirms the food arrived
+    receivedAt: timestamp("received_at", { withTimezone: true }),
     pickupLocation: text("pickup_location").notNull(),
     pickupDate: date("pickup_date").notNull(),
     contactPhone: text("contact_phone").notNull(),
@@ -258,8 +270,9 @@ export const foodNeedPledges = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("food_need_pledges_food_need_id_key").on(t.foodNeedId),
+    index("food_need_pledges_food_need_id_idx").on(t.foodNeedId),
     index("food_need_pledges_donor_id_idx").on(t.donorId),
+    check("food_need_pledges_quantity_positive", sql`${t.quantity} > 0`),
   ],
 );
 
@@ -280,6 +293,7 @@ export const charityVerifications = pgTable(
     taxDocKey: text("tax_doc_key").notNull(),
     incorporationDocKey: text("incorporation_doc_key").notNull(),
     status: verificationStatus("status").notNull().default("pending"),
+    rejectionReason: text("rejection_reason"),
     reviewedBy: integer("reviewed_by").references(() => users.id, { onDelete: "set null" }),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),

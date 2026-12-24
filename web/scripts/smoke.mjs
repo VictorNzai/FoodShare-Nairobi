@@ -69,25 +69,30 @@ check("donations page shows pickup code for scheduled offer", p.html.includes("4
 const charities = await page(amina, "/donor/charities");
 const hopeId = /"id":(\d+),"name":"Hope Children/.exec(charities.html.replaceAll('\\"', '"'))?.[1];
 check("verified charities listed, pending one hidden", hopeId && !charities.html.includes("New Dawn"), hopeId);
-r = await amina.act("createOffer", { charityId: hopeId, foodType: "Fruits", description: "Mangoes", quantity: "12", unit: "kg", expiry: "2999-01-01", pickupAddress: "Westlands", notes: "" }, "/donor/charities");
+r = await amina.act("createOffer", { charityId: hopeId, foodType: "Fruits", description: "Mangoes", quantity: "12", unit: "kg", expiry: "2999-01-01", pickupAddress: "Westlands", area: "Westlands", notes: "" }, "/donor/charities");
 check("donor makes an offer", r.result?.ok === true, r.text.slice(0, 300));
 r = await amina.act("createOffer", { charityId: hopeId, foodType: "Rocks", description: "x", quantity: "-1", unit: "kg", expiry: "2001-01-01", pickupAddress: "x" }, "/donor/charities");
 check("invalid offer refused", r.result?.ok === false, r.text.slice(0, 200));
-r = await amina.act("createDonation", { category: "Vegetables", description: "Carrots", quantity: "8", unit: "kg", expiry: "2999-01-01", pickupAddress: "Westlands", notes: "" }, "/donor/donate");
-check("donor makes a general donation", r.result?.ok === true, r.text.slice(0, 300));
+r = await amina.act("createOffer", { foodType: "Vegetables", description: "Smoke carrots", quantity: "8", unit: "kg", expiry: "2999-01-01", pickupAddress: "Westlands Lane 5", area: "Westlands", notes: "", weekdays: "1" }, "/donor/donate");
+check("donor posts an open donation that repeats", r.result?.ok === true, r.text.slice(0, 300));
 r = await amina.act("submitFeedback", { category: "Suggestion", rating: "4", comment: "Smoke test feedback" }, "/donor/feedback");
 check("donor sends feedback", r.result?.ok === true, r.text.slice(0, 300));
 r = await amina.act("submitCase", { kind: "appeal", description: "x" }, "/donor/feedback");
 check("donor cannot file an appeal", r.result?.ok === false, r.text.slice(0, 200));
 
 const needs = await page(amina, "/donor/requests");
-const needId = /\/donor\/requests\/(\d+)/.exec(needs.html)?.[1];
-r = await amina.act("pledgeToNeed", { needId, pickupLocation: "Westlands", pickupDate: "2999-01-01", contactPhone: "0712 345678", notes: "" }, `/donor/requests/${needId}`);
-check("donor pledges to a need", r.result?.ok === true, r.text.slice(0, 300));
+const needId = "1"; // Hope's maize flour, 50 kg, after a reset
+check("open need listed", needs.html.includes(`/donor/requests/${needId}`));
+r = await amina.act("pledgeToNeed", { needId, quantity: "30", pickupLocation: "Westlands", pickupDate: "2999-01-01", contactPhone: "0712 345678", notes: "" }, `/donor/requests/${needId}`);
+check("donor pledges part of a need", r.result?.ok === true, r.text.slice(0, 300));
 const brian = client();
 await brian.act("login", { role: "donor", email: "brian@foodshare.test", password }, "/login");
-r = await brian.act("pledgeToNeed", { needId, pickupLocation: "South B", pickupDate: "2999-01-01", contactPhone: "0722 111222" }, `/donor/requests/${needId}`);
-check("second pledge on the same need refused", r.result?.ok === false, r.text.slice(0, 200));
+const rest = (quantity) => ({ needId, quantity, pickupLocation: "South B", pickupDate: "2999-01-01", contactPhone: "0722 111222" });
+r = await brian.act("pledgeToNeed", rest("21"), `/donor/requests/${needId}`);
+check("pledging more than is still needed refused", r.result?.ok === false && r.text.includes("20 kg"), r.text.slice(0, 200));
+// Two pledges for the last 20 kg at the same moment: exactly one may succeed
+const race = await Promise.all([brian.act("pledgeToNeed", rest("20"), `/donor/requests/${needId}`), amina.act("pledgeToNeed", rest("20"), `/donor/requests/${needId}`)]);
+check("two donors cannot both take the last of a need", race.filter((x) => x.result?.ok).length === 1, race.map((x) => x.text.slice(0, 150)).join());
 
 // ---- Charity ----
 const kitchen = client();
@@ -101,19 +106,71 @@ check("charity sees offers; donor phone hidden until accepted", scheduled && pen
 for (let i = 0; i < 2; i++) await kitchen.act("confirmPickup", { offerId: scheduled, code: "000000", peopleFed: "" }, "/charity/offers");
 r = await kitchen.act("confirmPickup", { offerId: scheduled, code: "482913", peopleFed: "45" }, "/charity/offers");
 check("pickup confirmed with the right code after wrong tries", r.result?.ok === true, r.text.slice(0, 300));
-r = await kitchen.act("acceptOffer", { offerId: pending, pickupAt: "2999-01-01T10:00" }, "/charity/offers");
+r = await kitchen.act("acceptOffer", { offerId: pending, pickupAt: `${new Date(Date.now() + 10_800_000).toISOString().slice(0, 10)}T23:59` }, "/charity/offers");
 check("charity accepts an offer with a pickup time", r.result?.ok === true, r.text.slice(0, 300));
 r = await kitchen.act("denyOffer", [Number(pending)], "/charity/offers");
 check("cannot deny an already-accepted offer", r.result?.ok === false, r.text.slice(0, 200));
-r = await kitchen.act("postFoodNeed", { foodItem: "Rice", quantity: "25", unit: "kg", pickupLocation: "Kibera", urgent: "on", notes: "" }, "/charity/post-need");
+r = await kitchen.act("postFoodNeed", { foodItem: "Rice", quantity: "25", unit: "kg", pickupLocation: "Kibera", area: "Kibera", urgent: "on", notes: "" }, "/charity/post-need");
 check("verified charity posts a need", r.result?.ok === true, r.text.slice(0, 300));
 const hope = client();
 await hope.act("login", { role: "charity", email: "hope@foodshare.test", password }, "/login");
 r = await hope.act("acceptOffer", { offerId: scheduled, pickupAt: "2999-01-01T10:00" }, "/charity/offers");
 check("charity cannot act on another charity's offer", r.result?.ok === false, r.text.slice(0, 200));
+// Open donations: one is claimed by two charities at once
+const plain = (h) => h.replaceAll('\\"', '"');
+const openHtml = plain((await page(hope, "/charity/offers")).html);
+const carrots = /"id":(\d+),"donorName":"Amina Hassan","foodType":"Vegetables","description":"Smoke carrots"/.exec(openHtml)?.[1];
+check("open donation shown to charities, address hidden", carrots && !openHtml.includes("Westlands Lane 5"), carrots);
+const claims = await Promise.all([hope, kitchen].map((c) => c.act("acceptOffer", { offerId: carrots, pickupAt: "2998-01-01T10:00" }, "/charity/offers")));
+check("only one charity can claim an open donation", claims.filter((x) => x.result?.ok).length === 1, claims.map((x) => x.text.slice(0, 150)).join());
+const winner = claims[0].result?.ok ? hope : kitchen;
+r = await winner.act("reschedulePickup", { offerId: carrots, pickupAt: "2999-06-01T10:00" }, "/charity/offers");
+check("pickup after the expiry date refused", r.result?.ok === false && r.text.includes("expires"), r.text.slice(0, 200));
+r = await winner.act("reschedulePickup", { offerId: carrots, pickupAt: "2998-02-01T10:00" }, "/charity/offers");
+check("charity moves a pickup", r.result?.ok === true, r.text.slice(0, 200));
+r = await winner.act("cancelPickup", [Number(carrots)], "/charity/offers");
+check("charity cancels a pickup", r.result?.ok === true, r.text.slice(0, 200));
+check("a cancelled claim opens the donation again", plain((await page(hope, "/charity/offers")).html).includes("Smoke carrots"));
+// Wrong codes lock the pickup; an admin settles it
+await kitchen.act("acceptOffer", { offerId: carrots, pickupAt: "2998-01-01T10:00" }, "/charity/offers");
+const guesses = await Promise.all(Array.from({ length: 8 }, () => kitchen.act("confirmPickup", { offerId: carrots, code: "x" }, "/charity/offers")));
+check("wrong pickup codes are refused and lock the pickup", guesses.every((g) => g.result?.ok === false) && guesses.some((g) => g.text.includes("Too many")), guesses[0].text.slice(0, 200));
+
+// Direct offers: withdraw, and re-offer to everyone after a no
+const mine = plain((await page(amina, "/donor/donations")).html);
+const mangoes = /"id":(\d+),"open":false,"charityId":\d+,"charityName":"Hope[^}]*?"description":"Mangoes"/.exec(mine)?.[1];
+r = await brian.act("withdrawOffer", [Number(mangoes)], "/donor/donations");
+check("a donor cannot withdraw someone else's offer", mangoes && r.result?.ok === false, `${mangoes} ${r.text.slice(0, 200)}`);
+await hope.act("denyOffer", [Number(mangoes)], "/charity/offers");
+r = await amina.act("openToAll", [Number(mangoes)], "/donor/donations");
+check("a denied offer can go to every charity", r.result?.ok === true, r.text.slice(0, 200));
+r = await amina.act("withdrawOffer", [Number(mangoes)], "/donor/donations");
+check("donor withdraws an offer", r.result?.ok === true, r.text.slice(0, 200));
+const planId = /"id":(\d+),"charityName":null,"foodType":"Vegetables","description":"Smoke carrots"/.exec(mine)?.[1];
+r = await amina.act("stopRecurring", [Number(planId)], "/donor/donations");
+check("donor stops a repeat donation", planId && r.result?.ok === true, `${planId} ${r.text.slice(0, 200)}`);
+
+// Pledges: received in parts
+const pledgeIds = [...plain((await page(hope, "/charity/requests")).html).matchAll(/"id":(\d+),"needId":1,/g)].map((m) => Number(m[1]));
+const pledgeSet = [...new Set(pledgeIds)];
+check("charity sees both pledges", pledgeSet.length === 2, pledgeSet);
+r = await kitchen.act("markPledgeReceived", [pledgeSet[0]], "/charity/requests");
+check("charity cannot receive another charity's pledge", r.result?.ok === false, r.text.slice(0, 200));
+r = await hope.act("markPledgeReceived", [pledgeSet[0]], "/charity/requests");
+check("charity receives the first part", r.result?.ok === true && !r.text.includes("complete!"), r.text.slice(0, 200));
+r = await amina.act("cancelPledge", [pledgeSet[0]], "/donor/donations");
+check("a delivered pledge cannot be cancelled", r.result?.ok === false, r.text.slice(0, 200));
+r = await hope.act("dropPledge", [pledgeSet[1]], "/charity/requests");
+check("charity drops a donor who is not coming", r.result?.ok === true, r.text.slice(0, 200));
+check("the dropped part is open again", (await page(amina, "/donor/requests")).html.includes('href="/donor/requests/1"'));
+r = await hope.act("closeFoodNeed", [1], "/charity/requests");
+check("charity closes a partly received need", r.result?.ok === true, r.text.slice(0, 200));
+check("the closed need is kept as completed", /"id":1,[^{]*?"status":"Completed"/.test(plain((await page(hope, "/charity/requests")).html)));
+check("the certificate counts the received pledge", (await page(amina, "/donor/certificate")).html.includes("Maize flour"));
+
 const newdawn = client();
 await newdawn.act("login", { role: "charity", email: "newdawn@foodshare.test", password }, "/login");
-r = await newdawn.act("postFoodNeed", { foodItem: "Rice", quantity: "5", unit: "kg", pickupLocation: "Kasarani" }, "/charity/post-need");
+r = await newdawn.act("postFoodNeed", { foodItem: "Rice", quantity: "5", unit: "kg", pickupLocation: "Kasarani", area: "Kasarani" }, "/charity/post-need");
 check("unverified charity cannot post needs", r.result?.ok === false, r.text.slice(0, 200));
 
 // ---- Admin ----
@@ -126,6 +183,16 @@ for (const path of ["/admin", "/admin/verifications", "/admin/users?role=charity
   p = await page(admin, path);
   check(`admin page ${path}`, p.status === 200, p.status);
 }
+r = await kitchen.act("resolvePickup", { offerId: carrots, outcome: "Completed", peopleFed: "9" }, "/admin/pickups");
+check("a charity cannot resolve its own pickup", r.result?.ok !== true, r.text.slice(0, 200));
+check("locked pickup is listed for admins", (await page(admin, "/admin/pickups")).html.includes("Too many wrong codes"));
+r = await admin.act("resolvePickup", { offerId: carrots, outcome: "Completed", peopleFed: "9" }, "/admin/pickups");
+check("admin confirms a locked pickup", r.result?.ok === true, r.text.slice(0, 300));
+for (const type of ["donations", "category", "users", "food", "feedback", "approvals"]) {
+  const res = await admin.send(`/api/admin/reports?type=${type}&start=2020-01-01&end=2999-12-31`);
+  const text = await res.text();
+  check(`report ${type}`, res.status === 200 && (type !== "food" || (text.includes("Smoke carrots") && text.includes("Maize flour"))), res.status);
+}
 const csv = await admin.send("/api/admin/reports?type=top&start=2020-01-01&end=2999-12-31");
 const bytes = new Uint8Array(await csv.arrayBuffer());
 const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
@@ -134,8 +201,11 @@ const verifications = (await page(admin, "/admin/verifications")).html.replaceAl
 const pendingVerification = /"id":(\d+),"charityName":"New Dawn/.exec(verifications)?.[1];
 r = await admin.act("reviewVerification", [Number(pendingVerification), "approved"], "/admin/verifications");
 check("admin approves a charity", r.result?.ok === true, r.text.slice(0, 300));
-r = await newdawn.act("postFoodNeed", { foodItem: "Rice", quantity: "5", unit: "kg", pickupLocation: "Kasarani" }, "/charity/post-need");
+r = await newdawn.act("postFoodNeed", { foodItem: "Rice", quantity: "5", unit: "kg", pickupLocation: "Kasarani", area: "Kasarani" }, "/charity/post-need");
 check("approved charity can now post needs", r.result?.ok === true, r.text.slice(0, 200));
+
+r = await admin.act("reviewVerification", [999999, "rejected"], "/admin/verifications");
+check("rejecting needs a reason", r.result?.ok === false && r.text.includes("Reason"), r.text.slice(0, 200));
 
 const users = (await page(admin, "/admin/users?role=donor")).html.replaceAll('\\"', '"');
 const brianId = /"id":(\d+),"name":"Brian Otieno"/.exec(users)?.[1];
@@ -145,6 +215,11 @@ p = await page(brian, "/donor");
 check("banned donor's session ends at once", p.status === 307 || p.status === 302, p.status);
 r = await brian.act("login", { role: "donor", email: "brian@foodshare.test", password }, "/login");
 check("banned donor cannot log in", r.result?.ok === false, r.text.slice(0, 200));
+r = await brian.act("appealBan", { role: "donor", email: "brian@foodshare.test", password: "wrong-password", description: "Please" }, "/login");
+check("a ban appeal needs the right password", r.result?.ok === false, r.text.slice(0, 200));
+r = await brian.act("appealBan", { role: "donor", email: "brian@foodshare.test", password, description: "This was a mistake" }, "/login");
+check("a banned donor can appeal", r.result?.ok === true, r.text.slice(0, 200));
+check("the appeal reaches admins", (await page(admin, "/admin/cases")).html.includes("Ban appeal: This was a mistake"));
 r = await admin.act("setUserStatus", [Number(brianId), "active"], "/admin/users");
 check("admin unbans", r.result?.ok === true);
 r = await admin.act("promoteUser", [Number(brianId)], "/admin/users");

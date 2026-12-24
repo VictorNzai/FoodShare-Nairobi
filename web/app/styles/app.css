@@ -360,3 +360,8 @@
 .segmented a { flex: 1; display: grid; place-items: center; height: 40px; padding: 0 clamp(0.6rem, 2.5vw, 1.1rem); border-radius: var(--radius-pill); font-family: var(--display); font-stretch: 108%; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft); text-decoration: none; transition: background-color 0.25s ease, color 0.25s ease; }
 .segmented a:hover { color: var(--ink); }
 .segmented a.active { background: var(--olive); color: var(--cream); }
+/* "Repeat every week on" checkboxes */
+.days { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; border: 0; padding: 0; min-width: 0; }
+.days legend { padding: 0; margin-bottom: 0.4rem; font-weight: 600; font-size: 0.92rem; }
+.days label { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; }
+.dialog-actions { flex-wrap: wrap; }

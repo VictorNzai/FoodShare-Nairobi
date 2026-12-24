@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui/dialogs";
 import { PillArrow } from "@/components/ui/icon";
 import { useSubmit } from "@/components/ui/form";
 
-export function PledgeButton({ needId, today }: { needId: number; today: string }) {
+export function PledgeButton({ needId, remaining, unit, today }: { needId: number; remaining: number; unit: string; today: string }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const { pending, onSubmit } = useSubmit(pledgeToNeed, {
@@ -32,6 +32,11 @@ export function PledgeButton({ needId, today }: { needId: number; today: string 
       <Modal open={open} onClose={() => setOpen(false)} title="Schedule a Ride!" className="dialog dialog--form">
         <form onSubmit={onSubmit}>
           <input type="hidden" name="needId" value={needId} />
+          <div className="field">
+            <label htmlFor="pledge-quantity">How much can you bring? ({unit})</label>
+            <input type="number" id="pledge-quantity" name="quantity" min="0.01" max={remaining} step="any" className="input" required defaultValue={remaining} />
+            <span className="cell-sub">Bring all of it, or a part. Other donors can cover the rest.</span>
+          </div>
           <div className="field">
             <label htmlFor="pledge-location">Pickup Location</label>
             <input type="text" id="pledge-location" name="pickupLocation" className="input" required maxLength={200} placeholder="e.g. 123 Main St, Nairobi" />

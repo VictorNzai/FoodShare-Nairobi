@@ -15,7 +15,7 @@ export function DeleteAccountButton() {
         Delete Account
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Delete Account">
-        <form onSubmit={onSubmit}>
+        <form method="post" onSubmit={onSubmit}>
           <p style={{ marginBottom: "1rem" }}>This removes your account and all of its offers, donations and reports. It cannot be undone.</p>
           <div className="field">
             <label htmlFor="delete-password">Enter your password to confirm</label>

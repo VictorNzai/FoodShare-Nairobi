@@ -14,7 +14,7 @@ export default async function MakeDonationPage() {
         <div>
           <h1 className="page-title">Make a Food Donation</h1>
           <p className="page-lede">
-            To give to a particular charity, choose it on{" "}
+            Every verified charity sees this, and the first to claim it collects it. To give to a particular charity, choose it on{" "}
             <Link className="link" href="/donor/charities">
               Browse Charities
             </Link>

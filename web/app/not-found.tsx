@@ -9,7 +9,7 @@ export default function NotFound() {
         <div className="auth-top">
           <Link href="/" className="auth-logo">
             <Logo />
-            <span>FoodShare Kenya</span>
+            <span>FoodShare Nairobi</span>
           </Link>
         </div>
         <div className="auth-body">

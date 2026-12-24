@@ -12,7 +12,7 @@ export function ResetForm({ token }: { token: string }) {
     },
   });
   return (
-    <form onSubmit={onSubmit}>
+    <form method="post" onSubmit={onSubmit}>
       <input type="hidden" name="token" value={token} />
       <div className="field">
         <label htmlFor="password">New Password</label>

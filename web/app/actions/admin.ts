@@ -4,15 +4,15 @@ import { and, count, eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
-import { releasePledges } from "@/db/queries/needs";
-import { auditLog, cases, charityProfiles, charityVerifications, users } from "@/db/schema";
+import { releaseCommitments } from "@/db/queries/needs";
+import { auditLog, cases, charityProfiles, charityVerifications, donorOffers, users } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/action";
 import { randomToken } from "@/lib/crypto";
 import { emails, trySendEmail } from "@/lib/mailer";
-import { LINKS, notify } from "@/lib/notify";
+import { alertUser, LINKS, notify } from "@/lib/notify";
 import { hashSecret } from "@/lib/password";
 import { destroyAllSessions, requireRole } from "@/lib/session";
-import { caseUpdateSchema, firstError } from "@/lib/validation";
+import { caseUpdateSchema, firstError, rejectionReasonSchema, resolvePickupSchema } from "@/lib/validation";
 
 const idSchema = z.coerce.number().int().positive();
 
@@ -22,15 +22,21 @@ function audit(tx: Tx | typeof db, actorId: number, action: string, targetUserId
 
 // ---- Charity verification ----
 
-export async function reviewVerification(id: number, decision: "approved" | "rejected"): Promise<ActionResult> {
+export async function reviewVerification(id: number, decision: "approved" | "rejected", reason?: string): Promise<ActionResult> {
   const admin = await requireRole("admin");
   const verificationId = idSchema.parse(id);
   const status = z.enum(["approved", "rejected"]).parse(decision);
+  let rejectionReason: string | null = null;
+  if (status === "rejected") {
+    const parsed = rejectionReasonSchema.safeParse(reason);
+    if (!parsed.success) return fail(firstError(parsed.error));
+    rejectionReason = parsed.data;
+  }
 
   const charity = await db.transaction(async (tx) => {
     const [row] = await tx
       .update(charityVerifications)
-      .set({ status, reviewedBy: admin.id, reviewedAt: new Date() })
+      .set({ status, rejectionReason, reviewedBy: admin.id, reviewedAt: new Date() })
       .where(and(eq(charityVerifications.id, verificationId), eq(charityVerifications.status, "pending")))
       .returning();
     if (!row) return null;
@@ -51,7 +57,8 @@ export async function reviewVerification(id: number, decision: "approved" | "rej
     await trySendEmail({ to: charity.email, ...emails.charityApproved(charity.name) });
     await notify(charity.id, "Your charity has been verified. You can now post food needs.", LINKS.charityRequests);
   } else {
-    await notify(charity.id, "Your verification was not approved. You can submit new documents or appeal.", LINKS.charityReports);
+    // The inbox keeps 255 characters; the email and the profile page have the whole reason
+    await alertUser(charity.id, { subject: "Your verification was not approved", message: `Your verification was not approved: ${rejectionReason} You can submit new documents or appeal.`, link: LINKS.charityProfile });
   }
   refresh();
   return ok(status === "approved" ? "Charity approved." : "Charity verification rejected.");
@@ -124,11 +131,37 @@ export async function deleteUser(id: number): Promise<ActionResult> {
   await db.transaction(async (tx) => {
     // Logged first: the target id stays in the log after the user is gone
     await audit(tx, admin.id, user.role === "admin" ? "admin.demote" : "user.delete", user.id, { role: user.role, email: user.email });
-    await releasePledges(tx, user.id);
+    await releaseCommitments(tx, user.id);
     await tx.delete(users).where(eq(users.id, user.id));
   });
   refresh();
   return ok(user.role === "admin" ? "Admin demoted/removed." : "User deleted.");
+}
+
+// ---- Pickups ----
+
+/** Settle a pickup the two sides could not finish: wrong codes, or nobody confirmed it. */
+export async function resolvePickup(data: FormData): Promise<ActionResult> {
+  const admin = await requireRole("admin");
+  const parsed = resolvePickupSchema.safeParse(Object.fromEntries(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { offerId, outcome, peopleFed } = parsed.data;
+  const offer = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(donorOffers)
+      .set({ status: outcome, pickupCode: null, ...(outcome === "Completed" ? { completedAt: new Date(), peopleFed } : {}) })
+      .where(and(eq(donorOffers.id, offerId), eq(donorOffers.status, "Scheduled")))
+      .returning({ donorId: donorOffers.donorId, charityId: donorOffers.charityId, foodType: donorOffers.foodType });
+    if (row) await audit(tx, admin.id, `pickup.${outcome.toLowerCase()}`, row.charityId, { offerId });
+    return row;
+  });
+  if (!offer) return fail("This offer is not waiting for a pickup.");
+  const done = outcome === "Completed";
+  const update = { subject: done ? "Pickup confirmed" : "Pickup cancelled", message: `An admin ${done ? "confirmed" : "cancelled"} the pickup of ${offer.foodType} (offer #${offerId}).` };
+  await alertUser(offer.donorId, { ...update, link: LINKS.donorDonations });
+  if (offer.charityId) await alertUser(offer.charityId, { ...update, link: LINKS.charityOffers });
+  refresh();
+  return ok(done ? "Pickup confirmed." : "Pickup cancelled.");
 }
 
 // ---- Complaints and appeals ----
@@ -148,11 +181,12 @@ export async function updateCase(data: FormData): Promise<ActionResult> {
   await audit(db, admin.id, "case.update", row.reporterId, { caseId, status });
 
   const [reporter] = await db.select({ role: users.role }).from(users).where(eq(users.id, row.reporterId));
-  await notify(
-    row.reporterId,
-    `Your ${row.kind} is now "${status}".${outcome ? ` ${outcome}` : ""}`,
-    reporter?.role === "charity" ? LINKS.charityReports : LINKS.donorReports,
-  );
+  // By email too: someone appealing a ban cannot open their inbox
+  await alertUser(row.reporterId, {
+    subject: `Your ${row.kind} was updated`,
+    message: `Your ${row.kind} is now "${status}".${outcome ? ` ${outcome}` : ""}`,
+    link: reporter?.role === "charity" ? LINKS.charityReports : LINKS.donorReports,
+  });
   refresh();
   return ok("Case updated.");
 }

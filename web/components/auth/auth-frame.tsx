@@ -21,7 +21,7 @@ export function AuthFrame({
         <div className="auth-top">
           <Link href="/" className="auth-logo">
             <Logo />
-            <span>FoodShare Kenya</span>
+            <span>FoodShare Nairobi</span>
           </Link>
           <span>{aside}</span>
         </div>

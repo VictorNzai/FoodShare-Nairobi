@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { AreaField } from "@/components/ui/area";
 import { DateField } from "@/components/ui/date-field";
 import { FOODS, OTHER_FOOD } from "@/lib/foods";
-import { FOOD_CATEGORIES, UNITS } from "@/lib/validation";
+import { FOOD_CATEGORIES, UNITS, WEEKDAYS } from "@/lib/validation";
 
 type Category = (typeof FOOD_CATEGORIES)[number];
 
 /** The food fields shared by "offer to a charity" and "make a donation" */
-export function FoodFields({ prefix, categoryName, today }: { prefix: string; categoryName: "foodType" | "category"; today: string }) {
+export function FoodFields({ prefix, today }: { prefix: string; today: string }) {
   const id = (name: string) => `${prefix}-${name}`;
   const [category, setCategory] = useState<Category | "">("");
   const [item, setItem] = useState("");
@@ -22,7 +23,7 @@ export function FoodFields({ prefix, categoryName, today }: { prefix: string; ca
           <label htmlFor={id("category")}>Food Category</label>
           <select
             id={id("category")}
-            name={categoryName}
+            name="foodType"
             className="input"
             required
             value={category}
@@ -95,15 +96,25 @@ export function FoodFields({ prefix, categoryName, today }: { prefix: string; ca
           <label htmlFor={id("expiry")}>Expiry Date</label>
           <DateField id={id("expiry")} name="expiry" label="Expiry Date" required min={today} />
         </div>
-        <div className="field">
-          <label htmlFor={id("pickup")}>Pickup Address</label>
-          <input type="text" id={id("pickup")} name="pickupAddress" className="input" required maxLength={200} placeholder="e.g. 123 Main St, Nairobi" />
-        </div>
+        <AreaField id={id("area")} />
+      </div>
+      <div className="field">
+        <label htmlFor={id("pickup")}>Pickup Address</label>
+        <input type="text" id={id("pickup")} name="pickupAddress" className="input" required maxLength={200} placeholder="e.g. 123 Main St, Nairobi" />
+        <span className="cell-sub">Charities see the area. The address is shared only with the charity that collects.</span>
       </div>
       <div className="field">
         <label htmlFor={id("notes")}>Additional Notes (optional)</label>
         <textarea id={id("notes")} name="notes" className="input" rows={2} maxLength={1000} placeholder="Any special instructions..." />
       </div>
+      <fieldset className="field days">
+        <legend>Repeat every week on (optional)</legend>
+        {WEEKDAYS.map((name, day) => (
+          <label key={name}>
+            <input type="checkbox" name="weekdays" value={day} /> {name}
+          </label>
+        ))}
+      </fieldset>
     </>
   );
 }

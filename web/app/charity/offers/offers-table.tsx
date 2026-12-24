@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { acceptOffer, confirmPickup, denyOffer } from "@/app/actions/charity";
+import { cancelPickup, confirmPickup, denyOffer } from "@/app/actions/charity";
 import type { CharityOffer } from "@/db/queries/charity";
 import { confirmDialog, Modal } from "@/components/ui/dialogs";
 import { useAction, useSubmit } from "@/components/ui/form";
 import { NoteRow } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status";
-import { formatQuantity } from "@/lib/format";
+import { formatQuantity, withArea } from "@/lib/format";
 import { formatDay, formatNairobi } from "@/lib/time";
+import { PickupTimeModal } from "./accept-modal";
 
 const DAY = 86_400_000;
 
@@ -23,17 +24,20 @@ function ExpiryNote({ offer, today }: { offer: CharityOffer; today: string }) {
 
 export function OffersTable({ offers, today }: { offers: CharityOffer[]; today: string }) {
   const [shownId, setShownId] = useState<number | null>(null);
-  const [step, setStep] = useState<"details" | "accept" | "confirm">("details");
+  const [step, setStep] = useState<"details" | "accept" | "move" | "confirm">("details");
   const shown = offers.find((o) => o.id === shownId) ?? null;
   const action = useAction();
   const close = () => setShownId(null);
   const back = () => setStep("details");
-  const accept = useSubmit(acceptOffer, { onSuccess: back });
   const confirm = useSubmit(confirmPickup, { onSuccess: close });
 
   const deny = async (id: number) => {
     const sure = await confirmDialog("The donor's offer will be turned down.", { title: "Deny this offer?", confirmLabel: "Deny", danger: true });
     if (sure) action.run(() => denyOffer(id), close);
+  };
+  const cancel = async (o: CharityOffer) => {
+    const sure = await confirmDialog(o.open ? "The donor is told, and other charities can claim the food." : "The donor is told that you cannot collect.", { title: "Cancel this pickup?", confirmLabel: "Cancel pickup", danger: true });
+    if (sure) action.run(() => cancelPickup(o.id), close);
   };
   const open = (id: number) => {
     setStep("details");
@@ -42,6 +46,9 @@ export function OffersTable({ offers, today }: { offers: CharityOffer[]; today: 
 
   return (
     <div className="panel card">
+      <div className="card-head">
+        <h2 className="card-title">Your Offers &amp; Pickups</h2>
+      </div>
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -113,7 +120,7 @@ export function OffersTable({ offers, today }: { offers: CharityOffer[]; today: 
               <dt>Expiry Date</dt>
               <dd>{formatDay(shown.expiry)}</dd>
               <dt>Pickup Address</dt>
-              <dd>{shown.pickupAddress ?? "Shared once you accept the offer"}</dd>
+              <dd>{withArea(shown.pickupAddress ?? "Shared once you accept the offer", shown.area)}</dd>
               <dt>Notes</dt>
               <dd>{shown.notes || "-"}</dd>
               {shown.status === "Scheduled" && shown.pickupAt ? (
@@ -142,39 +149,32 @@ export function OffersTable({ offers, today }: { offers: CharityOffer[]; today: 
                   <button type="button" className="btn btn--danger" disabled={action.pending} onClick={() => deny(shown.id)}>
                     Deny
                   </button>
-                  <button type="button" className="btn btn--solid" onClick={() => setStep("accept")}>
-                    Accept
-                  </button>
+                  {shown.expiry >= today ? (
+                    <button type="button" className="btn btn--solid" onClick={() => setStep("accept")}>
+                      Accept
+                    </button>
+                  ) : null}
                 </>
               ) : null}
               {shown.status === "Scheduled" ? (
-                <button type="button" className="btn btn--solid" onClick={() => setStep("confirm")}>
-                  Confirm Pickup
-                </button>
+                <>
+                  <button type="button" className="btn btn--danger" disabled={action.pending} onClick={() => cancel(shown)}>
+                    Cancel Pickup
+                  </button>
+                  <button type="button" className="btn" onClick={() => setStep("move")}>
+                    Change Time
+                  </button>
+                  <button type="button" className="btn btn--solid" onClick={() => setStep("confirm")}>
+                    Confirm Pickup
+                  </button>
+                </>
               ) : null}
             </div>
           </>
         ) : null}
       </Modal>
 
-      <Modal open={shown !== null && step === "accept"} onClose={back} title="When will you collect it?">
-        <form onSubmit={accept.onSubmit}>
-          <input type="hidden" name="offerId" value={shown?.id ?? ""} />
-          <div className="field">
-            <label htmlFor="pickup-at">Pickup date and time</label>
-            <input type="datetime-local" id="pickup-at" name="pickupAt" className="input" min={`${today}T00:00`} required />
-          </div>
-          <p className="muted">The donor is told the time and given a pickup code to hand over when you collect.</p>
-          <div className="dialog-actions">
-            <button type="button" className="btn btn--quiet" onClick={back}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn--solid" disabled={accept.pending}>
-              Accept Offer
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <PickupTimeModal offer={step === "accept" || step === "move" ? shown : null} mode={step === "move" ? "move" : "accept"} today={today} onClose={back} />
 
       <Modal open={shown !== null && step === "confirm"} onClose={back} title="Confirm pickup">
         <form onSubmit={confirm.onSubmit}>

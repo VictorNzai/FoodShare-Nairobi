@@ -31,6 +31,21 @@ export function todayNairobi(now = new Date()): string {
   return formatNairobi(now).slice(0, 10);
 }
 
+/** Move a "YYYY-MM-DD" by whole days */
+export function addDays(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Whole days from one "YYYY-MM-DD" to another */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** 0 (Sunday) to 6 for a "YYYY-MM-DD" */
+export function weekdayOf(day: string): number {
+  return new Date(`${day}T00:00:00Z`).getUTCDay();
+}
+
 /** Date or "YYYY-MM-DD" -> "5 Oct 2026" */
 export function formatDay(value: Date | string | null | undefined): string {
   if (!value) return "-";

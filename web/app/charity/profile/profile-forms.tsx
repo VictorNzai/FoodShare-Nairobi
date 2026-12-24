@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { submitVerification, updateCharityProfile } from "@/app/actions/charity";
+import { AreaField } from "@/components/ui/area";
 import { Modal } from "@/components/ui/dialogs";
 import { useSubmit } from "@/components/ui/form";
 
@@ -28,7 +29,7 @@ function DetailFields({ address, contact, description, prefix }: Details & { pre
   );
 }
 
-export function EditCharityProfile({ name, ...details }: Details & { name: string }) {
+export function EditCharityProfile({ name, area, ...details }: Details & { name: string; area: string }) {
   const [open, setOpen] = useState(false);
   const { pending, onSubmit } = useSubmit(updateCharityProfile, {
     onSuccess: () => {
@@ -46,6 +47,7 @@ export function EditCharityProfile({ name, ...details }: Details & { name: strin
             <label htmlFor="edit-name">Organization Name</label>
             <input type="text" id="edit-name" name="name" className="input" autoComplete="organization" defaultValue={name} required maxLength={150} />
           </div>
+          <AreaField id="edit-area" defaultValue={area} />
           <DetailFields prefix="edit" {...details} />
           <div className="dialog-actions">
             <button type="button" className="btn btn--quiet" onClick={() => setOpen(false)}>

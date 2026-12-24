@@ -3,7 +3,7 @@ import Link from "next/link";
 import { dashboardStats, donationsByCategory, monthlyDonations, recentFeedback } from "@/db/queries/admin";
 import { DonationCharts } from "@/components/admin/charts";
 import { FeedbackTable } from "@/components/admin/feedback-table";
-import { formatQuantity } from "@/lib/format";
+import { formatQuantity, otherTotals, totalKg } from "@/lib/format";
 import { requireRole } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Admin Dashboard" };
@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "Admin Dashboard" };
 export default async function AdminDashboard() {
   const admin = await requireRole("admin");
   const [stats, months, categories, feedback] = await Promise.all([dashboardStats(), monthlyDonations(), donationsByCategory(), recentFeedback()]);
+  const other = otherTotals(stats.food);
 
   return (
     <>
@@ -29,7 +30,8 @@ export default async function AdminDashboard() {
         <div className="stat-grid">
           <div className="stat">
             <span className="stat-label">Total Food Rescued</span>
-            <span className="stat-value">{formatQuantity(stats.food)}</span>
+            <span className="stat-value">{formatQuantity(totalKg(stats.food), "kg")}</span>
+            {other ? <span className="cell-sub">and {other}</span> : null}
           </div>
           <Link className="stat" href="/admin/users?role=donor" title="View all donors">
             <span className="stat-label">Active Donors</span>

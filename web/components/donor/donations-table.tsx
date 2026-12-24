@@ -1,17 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { openToAll, withdrawOffer } from "@/app/actions/donor";
 import type { DonorActivity } from "@/db/queries/donor";
-import { Modal } from "@/components/ui/dialogs";
+import { confirmDialog, Modal } from "@/components/ui/dialogs";
+import { useAction } from "@/components/ui/form";
 import { NoteRow } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status";
 import { formatQuantity } from "@/lib/format";
 import { formatDateTime, formatDay, formatNairobi } from "@/lib/time";
 
-/** The donor's offers and donations in one table, with a status filter and a details dialog */
-export function DonationsTable({ rows, title, statuses }: { rows: DonorActivity[]; title: string; statuses: string[] }) {
+/** The donor's offers in one table, with a status filter and a details dialog */
+export function DonationsTable({ rows, title, statuses, today, empty = "You have not made any donations yet." }: { rows: DonorActivity[]; title: string; statuses: string[]; today: string; empty?: string }) {
   const [filter, setFilter] = useState("all");
   const [shown, setShown] = useState<DonorActivity | null>(null);
+  const action = useAction();
+  const close = () => setShown(null);
+  const withdraw = async (d: DonorActivity) => {
+    const sure = await confirmDialog(d.status === "Scheduled" ? `${d.charityName} will be told not to come.` : "Charities will no longer see it.", { title: "Withdraw this donation?", confirmLabel: "Withdraw", danger: true });
+    if (sure) action.run(() => withdrawOffer(d.id), close);
+  };
   const visible = rows.filter((d) => filter === "all" || d.status === filter);
 
   return (
@@ -46,9 +54,9 @@ export function DonationsTable({ rows, title, statuses }: { rows: DonorActivity[
           <tbody>
             {visible.length ? (
               visible.map((d) => (
-                <tr key={d.key}>
+                <tr key={d.id}>
                   <td className="num">#{d.id}</td>
-                  <td>{d.charityName ?? "-"}</td>
+                  <td>{d.charityName ?? "Any charity"}</td>
                   <td>
                     {d.foodType} - {d.description}
                     <span className="cell-sub">{formatQuantity(d.quantity, d.unit)}</span>
@@ -65,7 +73,7 @@ export function DonationsTable({ rows, title, statuses }: { rows: DonorActivity[
                 </tr>
               ))
             ) : (
-              <NoteRow colSpan={5}>{rows.length ? "No donations found for this status." : "You have not made any donations yet."}</NoteRow>
+              <NoteRow colSpan={5}>{rows.length ? "No donations found for this status." : empty}</NoteRow>
             )}
           </tbody>
         </table>
@@ -73,9 +81,21 @@ export function DonationsTable({ rows, title, statuses }: { rows: DonorActivity[
 
       <Modal open={shown !== null} onClose={() => setShown(null)} title="Donation Details">
         {shown ? <Details d={shown} /> : null}
-        <form method="dialog" className="dialog-actions">
-          <button className="btn btn--solid">Close</button>
-        </form>
+        <div className="dialog-actions">
+          <button type="button" className="btn btn--quiet" onClick={close}>
+            Close
+          </button>
+          {shown?.status === "Pending" || shown?.status === "Scheduled" ? (
+            <button type="button" className="btn btn--danger" disabled={action.pending} onClick={() => withdraw(shown)}>
+              Withdraw
+            </button>
+          ) : null}
+          {shown && (shown.status === "Denied" || shown.status === "Cancelled") && shown.expiry >= today ? (
+            <button type="button" className="btn btn--solid" disabled={action.pending} onClick={() => action.run(() => openToAll(shown.id), close)}>
+              Offer to Every Charity
+            </button>
+          ) : null}
+        </div>
       </Modal>
     </div>
   );
@@ -83,8 +103,8 @@ export function DonationsTable({ rows, title, statuses }: { rows: DonorActivity[
 
 function Details({ d }: { d: DonorActivity }) {
   const rows: Array<[string, React.ReactNode]> = [
-    [d.type === "offer" ? "Offer ID" : "Donation ID", `#${d.id}`],
-    ["Charity", d.charityName ?? "-"],
+    ["Donation ID", `#${d.id}`],
+    ["Charity", d.charityName ?? "Any charity"],
     ["Food Type", d.foodType],
     ["Description", d.description || "-"],
     ["Quantity", formatQuantity(d.quantity, d.unit)],
@@ -96,6 +116,7 @@ function Details({ d }: { d: DonorActivity }) {
   if (d.status === "Scheduled" && d.pickupAt) {
     rows.push(["Pickup Time", formatNairobi(d.pickupAt)]);
     // The charity must enter this code to mark the donation as collected
+    if (d.charityPhone) rows.push(["Charity Phone", d.charityPhone]);
     if (d.pickupCode) rows.push(["Pickup Code", <strong key="code">{d.pickupCode}</strong>]);
   }
   if (d.peopleFed != null) rows.push(["People Fed", d.peopleFed]);

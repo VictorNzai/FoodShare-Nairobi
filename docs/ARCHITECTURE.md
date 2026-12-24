@@ -1,6 +1,6 @@
 # FoodShare architecture
 
-How the new app in `web/` is built. Written 21 December 2026.
+How the new app in `web/` is built. Written 21 December 2026, updated 24 December 2026.
 
 FoodShare connects food donors in Nairobi with verified charities. Donors offer
 surplus food, charities post what they need and confirm pickups, and admins
@@ -8,16 +8,16 @@ verify charities and look after users.
 
 ## Where things run
 
-| | Old app (still live) | New app (`web/`) |
+| | Old app (retired) | New app (`web/`, live at foodshare-nairobi.vercel.app) |
 |---|---|---|
 | Pages | Static HTML on Netlify (`frontend/`, removed from the repo) | Next.js, one app |
 | API | Express on Render (`backend/`, removed from the repo) | Server Actions and route handlers in the same Next.js app |
 | Database | MySQL on Aiven (deleted) | Neon Postgres |
 | Uploads | Render's disk | Neon Object Storage |
-| Hosting | Netlify + Render | Vercel (planned, not deployed yet) |
+| Hosting | Netlify + Render | Vercel |
 
 The old code is gone from `main` (it is in git history); its last deploys
-stay up on Netlify and Render until the new app is live and the domain is switched.
+can be shut down on Netlify and Render.
 Remaining steps are in section 0 of [`MIGRATION_PLAN.md`](../MIGRATION_PLAN.md).
 
 ```mermaid
@@ -37,8 +37,8 @@ flowchart LR
   checks the `Origin` header on each one, so cross-site posts are refused.
 - **Drizzle ORM** over `pg`, with snake_case columns. SQL migrations in
   `web/db/migrations/`.
-- **Neon Postgres**: branch `production` for the live app, short-lived
-  branches (such as `dev`, 7-day expiry) for development. `neon.ts` at the
+- **Neon Postgres**: branch `production` for the live app, `dev` for
+  development and Vercel previews. Other new branches expire after 7 days. `neon.ts` at the
   repo root declares the project's services.
 - **zod** validates every form, **bcryptjs** hashes secrets,
   **nodemailer** sends mail, **Chart.js** draws the admin charts.
@@ -116,10 +116,10 @@ applies to reset and code requests.
 | `sessions` | Hashed session tokens and expiry |
 | `auth_tokens` | Hashed password-reset and email-verification tokens |
 | `rate_limits` | Counters per key and time window |
-| `donor_offers` | Food a donor offers to a chosen charity: Pending → Scheduled (pickup time and 6-digit code) → Completed, or Denied |
-| `food_donations` | General donations not addressed to one charity |
-| `food_needs` | What a charity needs; Pending → Scheduled → Completed |
-| `food_need_pledges` | A donor's promise to bring a need; one per need (unique index) |
+| `donor_offers` | Food a donor offers to a chosen charity, or to all (`open`, no charity until one claims it): Pending → Scheduled (pickup time and 6-digit code) → Completed; or Denied, Cancelled, Expired |
+| `recurring_donations` | Donations repeated on chosen weekdays; the daily job turns them into offers |
+| `food_needs` | What a charity needs: Pending (more needed) → Scheduled (fully pledged) → Completed |
+| `food_need_pledges` | A donor's promise to bring some or all of a need; `received_at` is set when it arrives |
 | `cases` | Complaints (any user) and appeals (charities, about an offer), with status and outcome |
 | `feedback` | Ratings and comments |
 | `notifications` | The in-app inbox |
@@ -129,7 +129,7 @@ Foreign keys cascade when a user is deleted, except for history that should
 survive: reviewer and case-handler links are set to null, and the audit log
 keeps its rows. Check constraints guard the basics: positive quantities,
 ratings 1 to 5, six-digit pickup codes, lowercase emails, and an access key
-for admins only. Deleting a donor first reopens any need they pledged to.
+for admins only. Deleting a user first reopens the needs they pledged to and the open donations they had claimed.
 
 ## Main flows
 
@@ -138,9 +138,21 @@ for admins only. Deleting a donor first reopens any need they pledged to.
   donor sees. At pickup the charity enters the code (5 tries) and the number of
   people fed, and the offer becomes Completed. The charity sees the donor's
   address and phone only after accepting.
-- **Needs and pledges.** A verified charity posts a need. A donor pledges;
-  claiming the need is a single update from Pending to Scheduled, so two
-  donors cannot pledge to the same need.
+- **Open donations.** "Make a Donation" offers food to every verified charity.
+  The first to claim it, a single conditional update, sets the pickup time and
+  continues as above. If it cancels, the donation is open to all again.
+- **When a pickup goes wrong.** The charity can move or cancel it, and the
+  donor can withdraw. After 5 wrong codes admins are notified, and settle it on
+  Pickups & Impact. A denied or cancelled offer can be re-offered to everyone.
+- **Needs and pledges.** A verified charity posts a need. Donors pledge all of
+  it or part; each pledge locks the need row, so together they cannot exceed
+  it. The charity marks each pledge as arrived, or removes it.
+- **Daily job.** At 06:00 Nairobi time a Vercel Schedule (`vercel.json`) runs
+  `app/api/daily`: posts repeat donations, expires unclaimed food, warns donors
+  two days before expiry, and reminds both sides of that day's pickups. It is a
+  private function, and running it twice does nothing extra.
+- **Totals.** Only food a charity confirmed receiving counts as given. Weight,
+  liters and pieces are never added together.
 - **Charity verification.** A charity uploads a tax document and an
   incorporation document. An admin reviews them and approves, which copies the
   details into the profile and lets the charity post needs, or rejects.
@@ -158,8 +170,8 @@ redirects to a signed link valid for five minutes.
 
 `lib/mailer.ts` sends through Gmail SMTP (`EMAIL_USER`, `EMAIL_PASSWORD`).
 Mail goes out for password resets and email codes (the action fails if the
-mail can't be sent), and for charity approval, a posted need and a new pledge
-(best effort: the action succeeds even if the mail fails). Without the
+mail can't be sent), and for every change someone should act on: offers, pickups,
+pledges, verification decisions and case replies (best effort, sent after the response: the action succeeds even if the mail fails). Without the
 credentials, development prints each email to the server console instead;
 production treats it as an error, so set them before going live. Links in email
 are built from `APP_URL`, never from the request's Host header.
@@ -201,6 +213,9 @@ npm run db:seed -- --reset --bulk --simple        # dev branches only: sample da
 npm run typecheck && npm test && npm run build
 ```
 
+The daily job has its own check: `npm run check:daily` (dev branches only).
+GitHub Actions runs lint, types, unit tests and a build on each push to `main`.
+
 End-to-end checks run against a production build:
 `npm run build && npx next start -p 3100`, then
 `node scripts/smoke.mjs <password> <admin key>` on a freshly seeded branch.
@@ -208,7 +223,8 @@ They change data, so reseed afterwards.
 
 ## Not done yet
 
-- Deploy to Vercel, migrate the `production` branch, create the first admin,
-  switch the domain, then retire Netlify and Render.
-- Shut down the Netlify site and the Render service once the new app is live.
-- Browser (Playwright) tests: the smoke script covers the flows over HTTP.
+- Set `EMAIL_USER` and `EMAIL_PASSWORD` in Vercel: until then no email is sent
+  from production and password reset fails.
+- Shut down the old Netlify, Render and Vercel (`food-share-nairobi`) sites.
+- Browser (Playwright) tests: the smoke script covers the flows over HTTP, so
+  it cannot see a broken dialog.

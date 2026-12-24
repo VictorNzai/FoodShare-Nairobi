@@ -63,7 +63,7 @@ export function SignupForms() {
       </div>
 
       {isDonor ? (
-        <form key="donor" onSubmit={matchFirst(donor.onSubmit)}>
+        <form key="donor" method="post" onSubmit={matchFirst(donor.onSubmit)}>
           <Field id="fullname" label="Full Name" placeholder="Enter your full name" autoComplete="name" />
           <div className="field-row">
             <Field id="email" label="Email Address" type="email" placeholder="Enter your email" autoComplete="email" />
@@ -77,7 +77,7 @@ export function SignupForms() {
           <LoginLink />
         </form>
       ) : (
-        <form key="charity" onSubmit={matchFirst(charity.onSubmit)}>
+        <form key="charity" method="post" onSubmit={matchFirst(charity.onSubmit)}>
           <Field id="orgname" label="Organization Name" placeholder="Enter organization name" autoComplete="organization" />
           <div className="field-row">
             <Field id="email" label="Email Address" type="email" placeholder="Enter your email" autoComplete="email" />

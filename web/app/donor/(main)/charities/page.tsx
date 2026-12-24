@@ -19,6 +19,7 @@ export default async function BrowseCharitiesPage() {
       phone: users.phone,
       reg: charityProfiles.registrationNumber,
       address: charityProfiles.address,
+      area: charityProfiles.area,
       institutionType: charityProfiles.institutionType,
     })
     .from(users)

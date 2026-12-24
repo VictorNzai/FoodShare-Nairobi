@@ -3,14 +3,16 @@
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { authTokens, charityProfiles, users } from "@/db/schema";
-import { fail, ok, type ActionResult } from "@/lib/action";
+import { authTokens, cases, charityProfiles, users } from "@/db/schema";
+import { BANNED, fail, ok, type ActionResult } from "@/lib/action";
 import { randomToken, safeEqual, sha256, sixDigitCode } from "@/lib/crypto";
-import { emails, sendEmail } from "@/lib/mailer";
+import { appUrl, emails, sendEmail } from "@/lib/mailer";
+import { LINKS, notifyAdmins } from "@/lib/notify";
 import { burnTime, hashSecret, verifySecret } from "@/lib/password";
 import { clientIp, withinLimit } from "@/lib/rate-limit";
 import { HOME, createSession, destroyAllSessions, requireRole } from "@/lib/session";
 import {
+  banAppealSchema,
   charitySignupSchema,
   donorSignupSchema,
   firstError,
@@ -21,14 +23,6 @@ import {
 
 const TOO_MANY = "Too many attempts. Please wait a few minutes and try again.";
 const MINUTE = 60;
-
-function appUrl() {
-  // Never build links from the Host header: it can be forged to send reset
-  // links to someone else's domain.
-  const url = process.env.APP_URL ?? (process.env.NODE_ENV === "production" ? null : "http://localhost:3000");
-  if (!url) throw new Error("APP_URL is not set");
-  return url.replace(/\/$/, "");
-}
 
 function isUniqueViolation(err: unknown) {
   const code = (err as { code?: string; cause?: { code?: string } })?.cause?.code ?? (err as { code?: string })?.code;
@@ -63,11 +57,31 @@ export async function login(data: FormData): Promise<ActionResult> {
   if (!passwordOk || !keyOk) return fail(invalid);
 
   if (user.status === "banned") {
-    return fail(`Your ${role} account has been banned. If you believe this is a mistake, please appeal.`);
+    return fail(`Your ${role} account ${BANNED}. If you believe this is a mistake, please appeal.`);
   }
 
   await createSession(user.id);
   redirect(HOME[role]);
+}
+
+/** A banned donor or charity cannot log in, so they prove who they are with their password and appeal here. */
+export async function appealBan(data: FormData): Promise<ActionResult> {
+  const parsed = banAppealSchema.safeParse(Object.fromEntries(data));
+  if (!parsed.success) return fail(firstError(parsed.error));
+  const { role, email, password, description } = parsed.data;
+  // Counts as a login try: otherwise this would be a second place to guess passwords
+  if (!(await withinLimit(`login:ip:${await clientIp()}`, 30, 15 * MINUTE)) || !(await withinLimit(`login:${role}:${email}`, 8, 15 * MINUTE))) return fail(TOO_MANY);
+  const [user] = await db.select().from(users).where(and(eq(users.role, role), eq(users.email, email)));
+  if (!user) {
+    await burnTime(password);
+    return fail("Invalid email or password");
+  }
+  if (!(await verifySecret(password, user.passwordHash))) return fail("Invalid email or password");
+  if (user.status !== "banned") return fail("This account is not banned. Please log in.");
+  if (!(await withinLimit(`appeal:${user.id}`, 3, 24 * 60 * MINUTE))) return fail(TOO_MANY);
+  await db.insert(cases).values({ kind: "appeal", reporterId: user.id, description: `Ban appeal: ${description}` });
+  await notifyAdmins(`${user.name} appealed their ban.`, LINKS.adminCases);
+  return ok("Appeal sent. We will email you the decision.");
 }
 
 // ---- Signup ----
